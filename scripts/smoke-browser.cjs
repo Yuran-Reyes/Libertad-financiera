@@ -17,6 +17,14 @@ await page.route('https://sheets.googleapis.com/**',route=>{
  const values=url.includes('Movimientos!')?[['id','date','type','amount','currency','category','note','sourceRef','sourceMessage','sourceReceived'],['gmail-bac-90','2026-12-06','expense',25,'USD','Prueba','Ejemplo',90,'abc90',Date.now()]]:url.includes('Control!')?[['campo','valor'],['Estado','OK']]:[['messageId','date','subject','filename','status'],['abc90','2026-12-06','Estado de cuenta','prueba.pdf','Pendiente de extracción']];
  return route.fulfill({json:{values}});
 });
+const reportPage=await browser.newPage();
+await reportPage.setContent('<meta charset="utf-8"><pre>NÚMERO DE TARJETA  LÍMITE DE CRÉDITO\nFecha de corte: 25-NOV-26\nFecha límite pago mínimo: 10-DIC-26\nTotal pago mínimo 1,200.00 5.00 Total pago de contado 4,200.00 20.00</pre>');
+const reportBytes=await reportPage.pdf();
+await reportPage.close();
+await page.route('https://gmail.googleapis.com/**',route=>route.fulfill({json:{payload:{
+ headers:[{name:'Authentication-Results',value:'mx.google.com; dmarc=pass header.from=baccredomatic.cr'}],
+ parts:[{filename:'prueba.pdf',body:{size:reportBytes.length,data:reportBytes.toString('base64url')}}]
+}}}));
 await page.goto(process.env.LF_BASE_URL || 'http://127.0.0.1:3000/',{waitUntil:'domcontentloaded',timeout:15000});
 await page.evaluate(()=>{
  document.querySelector('#gmailclient').value='synthetic.apps.googleusercontent.com';
@@ -24,6 +32,9 @@ await page.evaluate(()=>{
 });
 const model=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')));
 await page.waitForFunction(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length===2);
+await page.waitForFunction(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).bacCardReports?.[0]?.reports?.length===1);
+assert.equal((await model()).bacCardReports[0].reports[0].minimumCRC,1200);
+assert.match(await page.locator('#dailysummary').innerText(),/más de dos días/);
 const state=await model();
 assert.equal(state.emergency.reportedAvailable,4200);
 assert.equal(state.tx[1].type,'pendingout');

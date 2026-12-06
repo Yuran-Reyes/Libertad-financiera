@@ -35,3 +35,11 @@ test('un SINPE sin autenticación o sin consentimiento conserva el saldo', () =>
  assert.equal(applyNoticeToBalance({...notice,authenticated:true},baseline).cashEffect,false);
  assert.equal(applyNoticeToBalance({...notice,authenticated:true},baseline,true).cashEffect,true);
 });
+
+test('solo confía en fechas de saldo recientes y no futuras', () => {
+ const {balanceIsRecent}=require('../balance.js');
+ assert.equal(balanceIsRecent('2026-12-04','2026-12-06'),true);
+ assert.equal(balanceIsRecent('2026-12-03','2026-12-06'),false);
+ assert.equal(balanceIsRecent('2026-12-07','2026-12-06'),false);
+ assert.equal(balanceIsRecent(null,'2026-12-06'),false);
+});

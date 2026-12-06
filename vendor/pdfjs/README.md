@@ -1,0 +1,1 @@
+PDF.js de Mozilla, distribución de npm `pdfjs-dist`. Consultá la versión en los archivos distribuidos. Se usa localmente para extraer texto de los adjuntos. Los PDF no se envían a un servidor de procesamiento.

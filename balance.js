@@ -35,3 +35,10 @@ function parseConfirmedBalance(value) {
 }
 
 if (typeof module !== 'undefined') module.exports.parseConfirmedBalance = parseConfirmedBalance;
+
+function balanceIsRecent(balanceDate, date) {
+ const age = (Date.parse(date) - Date.parse(balanceDate)) / 86400000;
+ return Number.isInteger(age) && age >= 0 && age <= 2;
+}
+
+if (typeof module !== 'undefined') module.exports.balanceIsRecent = balanceIsRecent;

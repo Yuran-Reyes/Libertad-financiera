@@ -38,3 +38,9 @@ Use fechas ISO, montos positivos para entradas, montos negativos para salidas y 
 ## Disponible en colones
 
 En **Inicio → Corregir saldo**, escribí el saldo real disponible y tocá **Guardar saldo**. Inicio muestra el monto recién guardado y conserva los movimientos anteriores. Los gastos e ingresos nuevos registrados manualmente en CRC se suman o restan por defecto. Desmarcá esa opción si el movimiento corresponde a otra cuenta. Con Gmail autorizado, una compra BAC en CRC se resta automáticamente si el mensaje indica explícitamente débito y la fecha de la compra es posterior a la fecha del saldo base. Las compras a crédito se registran aparte. Revisá manualmente las coincidencias, los cargos del día del saldo base y los avisos sin información suficiente. Los depósitos sin un formato admitido se pueden registrar desde Inicio.
+
+## Estados de tarjeta BAC y vigencia del saldo
+
+Con Gmail autorizado, la PWA busca adjuntos recientes y muestra la fecha de corte, el vencimiento y los pagos del estado de tarjeta BAC en **Mi plan**. El PDF se lee en el dispositivo. Los montos del corte no modifican automáticamente los saldos de las deudas ni el disponible. Los archivos incompatibles o protegidos pueden quedar sin resumen. Esta lectura requiere que la PWA consulte Gmail con autorización vigente.
+
+Si el saldo base tiene más de dos días, Inicio pide verificarlo antes de calcular cuánto gastar por día. El plan también retiene la sugerencia de abono extra hasta contar con una base reciente.
