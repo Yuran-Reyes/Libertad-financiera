@@ -47,3 +47,28 @@ test('libera reservas solo con gastos configurados y pagos asociados al vencimie
  assert.equal(result.debts[0].minimum,5000);
  assert.equal(debts[0].minimum,12000);
 });
+
+test('prioriza faltantes y cuotas antes de sugerir un abono o pasar a ahorro', () => {
+ const {debtExitPlan}=require('../recovery.js');
+ const debts=[{name:'A',balance:12000,minimum:100,apr:20},{name:'B',balance:12000,minimum:200,apr:32}];
+ const input={monthly:{margin:5000,target:1000},debts,afterReservations:[],commitments:0,dailyBudget:{remaining:3000}};
+ assert.equal(debtExitPlan({...input,monthly:{margin:-400,target:0}}).stage,'deficit');
+ assert.equal(debtExitPlan({...input,commitments:1}).stage,'due');
+ assert.equal(debtExitPlan({...input,dailyBudget:null}).stage,'cash');
+ assert.equal(debtExitPlan(input).focus.name,'B');
+ assert.equal(debtExitPlan(input).amount,3000);
+ assert.equal(debtExitPlan({...input,debts:[]}).stage,'debt-data');
+ assert.equal(debtExitPlan({...input,debts:[{balance:0,minimum:0,apr:20}]}).stage,'saving');
+});
+
+test('resume movimientos por moneda y señala compras pequeñas repetidas', () => {
+ const {spendingReview}=require('../recovery.js');
+ const sale={date:'2026-12-05',type:'expense',currency:'CRC',amount:1500,note:'Cafetería · aviso BAC',category:'Comidas fuera'};
+ const inputs=[sale,{...sale,note:'Cafetería'},{...sale,category:'Básicos'},
+  {...sale,type:'pendingout'},{...sale,type:'income',amount:25000},
+  {...sale,currency:'USD',amount:5,type:'credit'},{...sale,date:'2026-11-30'}];
+ const r=spendingReview(inputs,'2026-12-06','Básicos');
+ assert.deepEqual(r.totals.CRC,{income:25000,expense:4500,pending:1});
+ assert.equal(r.totals.USD.expense,5);
+ assert.deepEqual(r.repeated,[{label:'Cafetería',currency:'CRC',count:2,total:3000}]);
+});
