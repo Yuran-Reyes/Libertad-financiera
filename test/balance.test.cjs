@@ -18,3 +18,13 @@ test('solo la compra identificada como débito posterior al saldo base se aplica
  assert.equal(classify('','2026-12-07').type,'pendingout');
  assert.equal(classify('','2026-12-07').cashEffect,false);
 });
+
+test('acepta montos escritos en Android y rechaza entradas ambiguas', () => {
+ const {parseConfirmedBalance} = require('../balance.js');
+ assert.equal(parseConfirmedBalance('₡45 000'),45000);
+ assert.equal(parseConfirmedBalance('45.000,50'),45000.50);
+ assert.equal(parseConfirmedBalance('45,000.50'),45000.50);
+ assert.equal(parseConfirmedBalance('0'),0);
+ assert.ok(Number.isNaN(parseConfirmedBalance('')));
+ assert.ok(Number.isNaN(parseConfirmedBalance('45,00.50')));
+});
