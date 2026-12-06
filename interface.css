@@ -38,3 +38,7 @@ nav button {background: transparent; border-color: transparent; font-size: 13px;
 .chat.user {background: #d8ede1;}
 #toast {color: white;}
 .payment-hint {color: #8b2c27; font-weight: 650;}
+
+.daily-card {background: #eef6ee; border-color: #c7ddcf;}
+.daily-card details {border-top: 1px solid #c7ddcf; margin-top: 10px;}
+.daily-amount {color: #174c3b; font-size: clamp(26px,7vw,38px); letter-spacing: -.04em;}
