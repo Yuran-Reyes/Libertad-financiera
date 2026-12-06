@@ -7,6 +7,9 @@ PWA en español de Costa Rica para registrar movimientos, deudas, pagos desglosa
 
 Ejecute `node --test --test-isolation=none` desde el directorio raíz para probar Gmail, Sheets y la conciliación de CSV con datos sintéticos. Las pruebas no contactan una cuenta Google.
 
+Para repetir la prueba de interfaz, inicie `python3 -m http.server 3000` y, con Playwright y Chromium disponibles, ejecute `node scripts/smoke-browser.cjs`. Se puede indicar el módulo con `LF_PLAYWRIGHT_MODULE` y un Chromium existente con `LF_CHROMIUM`. La prueba usa un perfil móvil aislado y simula las respuestas de Google.
+
+
 La PWA conserva movimientos, obligaciones y respaldos en el almacenamiento local del navegador. Apps Script puede sincronizar los avisos BAC y catalogar estados de cuenta PDF en Google Sheets privado aunque la PWA esté cerrada. El asistente local responde sobre saldo, presupuesto, intereses y conciliación a partir de los datos guardados. También permite copiar una consulta con un resumen para revisar antes de compartirla.
 
 La aceptación en Android requiere una instalación en la cuenta del propietario y dos ejecuciones observadas del activador. La extracción PDF, la base editable compartida, la conciliación a partir de PDF, la IA integrada y una conexión con el historial personal de Google Wallet siguen pendientes.
