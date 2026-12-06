@@ -75,7 +75,17 @@ await page.context().setOffline(true);
 await page.reload({waitUntil:'domcontentloaded'});
 assert.equal((await model()).tx.length,2);
 assert.equal(await page.evaluate(()=>typeof parseStatement),'function');
+await page.locator('nav [data-go="inicio"]').click();
+await page.getByRole('heading',{name:'Tu meta',exact:true}).waitFor();
+await page.getByRole('button',{name:'Completar presupuesto'}).click();
+await page.locator('#income').fill('500000');
+await page.locator('#living').fill('450000');
+await page.locator('#buffer').fill('60000');
+await page.getByRole('button',{name:'Guardar presupuesto'}).click();
+assert.equal((await model()).settings.buffer,60000);
+await page.locator('nav [data-go="inicio"]').click();
+assert.match(await page.locator('#summary').innerText(),/Te faltan.*10.*al mes/);
 assert.deepEqual(pageErrors,[]);
-console.log('Pixel 7 emulado: lectura privada simulada, PDF listado, aviso USD pendiente conciliado por CSV, saldo preservado, consulta sin duplicados y descarte persistente tras recarga y pago con capital, intereses y comisiones validados, asistente local y recarga sin conexión.');
+console.log('Pixel 7 emulado: lectura privada simulada, PDF listado, aviso USD pendiente conciliado por CSV, saldo preservado, consulta sin duplicados y descarte persistente tras recarga y pago con capital, intereses y comisiones validados, asistente local, recarga sin conexión y meta editable con faltante mensual.');
 } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1});

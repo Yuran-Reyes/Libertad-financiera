@@ -20,6 +20,9 @@ La [API de Google Wallet](https://developers.google.com/wallet/reference/rest) a
 
 El respaldo JSON contiene información financiera en texto claro. Manténgalo en almacenamiento privado. Cada instalación guarda sus propios datos en el origen del navegador. Para mover los datos a otro origen, exporte un respaldo y restáurelo allí después de verificar el destino.
 
+## Plan de recuperación
+En **Inicio** podés ver el disponible, la meta mensual y el próximo paso. En **Plan → Editar presupuesto y meta** ingresá tus ingresos netos, los gastos esenciales sin cuotas y cuánto querés que quede libre cada mes. Si todavía no definiste una cifra, la meta inicial es cubrir el mes. Registrá las cuotas y los vencimientos en **Deudas**. Las cuotas fuera de planilla forman parte del cálculo; las cuotas en USD usan el tipo de cambio que indiqués.
+
 ## Estados de cuenta CSV
 
 En **Movimientos → Importar estado de cuenta CSV**, seleccione el banco e indique un alias estable para la cuenta. Use el mismo alias cada vez que importe movimientos de esa cuenta. El archivo UTF‑8 usa coma como separador y estos encabezados en orden.
