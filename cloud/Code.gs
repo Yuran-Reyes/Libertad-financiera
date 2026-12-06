@@ -31,12 +31,19 @@ function lfBody_(p){const parts=lfParts_(p),plain=parts.filter(x=>x.mimeType==='
 // el rango y puede repetir una página sin duplicar las filas que ya se escribieron.
 function lfWindow_(props, now) {
  const saved = props.getProperty('LF_WINDOW');
- if (saved) return JSON.parse(saved);
+ if (saved) {
+  const w = JSON.parse(saved);
+  if (w.quotaVersion === 1) return w;
+  // Reiniciar paginación antigua una vez; las referencias ya escritas no se duplican.
+  w.pageToken = ''; w.quotaVersion = 1;
+  props.setProperty('LF_WINDOW', JSON.stringify(w));
+  return w;
+ }
  const last = Number(props.getProperty('LF_LAST')) || 0;
  const window = {
-  after: last ? Math.floor((last - 48 * 3600000) / 1000) : Math.floor((now - 45 * 86400000) / 1000),
+  after: last ? Math.floor((last - 3600000) / 1000) : Math.floor((now - 45 * 86400000) / 1000),
   before: Math.floor(now / 1000),
-  pageToken: ''
+  pageToken: '', quotaVersion: 1
  };
  props.setProperty('LF_WINDOW', JSON.stringify(window));
  return window;
@@ -72,6 +79,10 @@ function lfReadMessage_(id, txIds, docIds, newTx, newDocs) {
  }
 }
 
+function lfQuota_(error) {
+ return /quota exceeded|rate.?limit|units per minute|too many requests|resource.?exhausted|total query cost|429/i.test(String(error && (error.message || error)));
+}
+
 function sincronizarLibertad() {
  const lock = LockService.getScriptLock();
  if (!lock.tryLock(1000)) return;
@@ -84,72 +95,77 @@ function sincronizarLibertad() {
   const mov = lfTab_(ss, 'Movimientos', LF_HEADER);
   const docs = lfTab_(ss, 'Documentos', LF_DOC_HEADER);
   control = lfTab_(ss, 'Control', ['campo', 'valor']);
-  const started = Date.now();
-  const window = lfWindow_(props, started);
+  const started = Date.now(), window = lfWindow_(props, started);
   const txIds = new Set(lfRows_(mov, LF_HEADER.length).map(row => String(row[0])));
   const docIds = new Set(lfRows_(docs, LF_DOC_HEADER.length).map(row => row[0] + '|' + row[3]));
-  let complete = false;
-  let added = 0;
-  let documents = 0;
-  for (let page = 0; page < 10 && Date.now() - started < 210000; page++) {
-   const options = {q: 'after:' + window.after + ' before:' + window.before + ' ' + LF_QUERY, maxResults: 25};
-   if (window.pageToken) options.pageToken = window.pageToken;
-   let result;
-   try {
-    result = Gmail.Users.Messages.list('me', options);
-   } catch (error) {
-    if (!window.pageToken || !/invalid page token|page token.*expired/i.test(String(error.message))) throw error;
-    window.pageToken = '';
-    props.setProperty('LF_WINDOW', JSON.stringify(window));
-    break;
-   }
-   const newTx = [];
-   const newDocs = [];
-   let pageComplete = true;
-   for (const item of result.messages || []) {
-    if (Date.now() - started > 240000) {
-     pageComplete = false;
-     break;
-    }
+  let complete = false, added = 0, documents = 0, quota = false;
+  // Una página por ejecución: como máximo 5 lecturas individuales y una consulta.
+  if (Number(window.retryAfter || 0) > started) {
+   quota = true;
+  } else {
+   if (!Array.isArray(window.pendingIds)) {
+    const options = {q:'after:'+window.after+' before:'+window.before+' '+LF_QUERY,maxResults:5};
+    if (window.pageToken) options.pageToken = window.pageToken;
     try {
-     lfReadMessage_(item.id, txIds, docIds, newTx, newDocs);
+     const result = Gmail.Users.Messages.list('me', options);
+     window.pendingIds = (result.messages || []).map(item => item.id);
+     window.nextPageToken = result.nextPageToken || '';
+     window.offset = 0;
+     props.setProperty('LF_WINDOW', JSON.stringify(window));
     } catch (error) {
-     // Gmail puede eliminar un mensaje después de devolverlo en la lista.
-     if (!/requested entity was not found|message not found/i.test(String(error.message))) throw error;
+     if (lfQuota_(error)) quota = true;
+     else if (window.pageToken && /invalid page token|page token.*expired/i.test(String(error.message))) {
+      window.pageToken = '';
+      props.setProperty('LF_WINDOW', JSON.stringify(window));
+     } else throw error;
     }
    }
-   lfAppend_(mov, newTx);
-   lfAppend_(docs, newDocs);
-   SpreadsheetApp.flush();
-   added += newTx.length;
-   documents += newDocs.length;
-   if (!pageComplete) break;
-   if (!result.nextPageToken) {
-    props.setProperty('LF_LAST', String(window.before * 1000));
-    props.deleteProperty('LF_WINDOW');
-    complete = true;
-    break;
+   if (!quota && Array.isArray(window.pendingIds)) {
+    for (let i = Number(window.offset || 0); i < window.pendingIds.length; i++) {
+     if (Date.now() - started > 120000) break;
+     const newTx = [], newDocs = [];
+     try {
+      lfReadMessage_(window.pendingIds[i], txIds, docIds, newTx, newDocs);
+     } catch (error) {
+      if (lfQuota_(error)) { quota = true; break; }
+      if (!/requested entity was not found|message not found/i.test(String(error.message))) throw error;
+     }
+     lfAppend_(mov, newTx); lfAppend_(docs, newDocs);
+     SpreadsheetApp.flush();
+     added += newTx.length; documents += newDocs.length;
+     window.offset = i + 1;
+     props.setProperty('LF_WINDOW', JSON.stringify(window));
+    }
+    if (!quota && Number(window.offset || 0) >= window.pendingIds.length) {
+     const next = window.nextPageToken || '';
+     if (next) {
+      window.pageToken = next;
+      delete window.pendingIds; delete window.nextPageToken; delete window.offset;
+      delete window.retryAfter; delete window.quotaHits;
+      props.setProperty('LF_WINDOW', JSON.stringify(window));
+     } else {
+      props.setProperty('LF_LAST', String(window.before * 1000));
+      props.deleteProperty('LF_WINDOW'); complete = true;
+     }
+    }
    }
-   window.pageToken = result.nextPageToken;
+  }
+  if (quota && !(Number(window.retryAfter || 0) > started)) {
+   window.quotaHits = Math.min(5, Number(window.quotaHits || 0) + 1);
+   window.retryAfter = Date.now() + Math.min(60, Math.pow(2, window.quotaHits - 1)) * 60000;
    props.setProperty('LF_WINDOW', JSON.stringify(window));
   }
-  control.getRange(2, 1, 5, 2).setValues([
-   ['Ultima ejecución', new Date().toISOString()],
-   ['Estado', complete ? 'OK' : 'PARCIAL: se reanudará automáticamente'],
-   ['Nuevos avisos', added],
-   ['Nuevos documentos', documents],
-   ['Intervalo minutos', 15]
+  control.getRange(2,1,5,2).setValues([
+   ['Ultima ejecución',new Date().toISOString()],
+   ['Estado',complete?'OK':quota?'PARCIAL: cuota Gmail; reintento automático':'PARCIAL: se reanudará automáticamente'],
+   ['Nuevos avisos',added],['Nuevos documentos',documents],['Intervalo minutos',15]
   ]);
  } catch (error) {
-  if (control) control.getRange(2, 1, 2, 2).setValues([
-   ['Ultima ejecución', new Date().toISOString()],
-   ['Estado', 'ERROR: consulte el estado de ejecución del script']
+  if (control) control.getRange(2,1,2,2).setValues([
+   ['Ultima ejecución',new Date().toISOString()],['Estado','ERROR: consulte el estado de ejecución del script']
   ]);
-  // El mensaje original del proveedor puede contener identificadores privados.
   throw Error('Falló la sincronización de Gmail o Sheets. La ventana se conserva para el reintento.');
- } finally {
-  lock.releaseLock();
- }
+ } finally { lock.releaseLock(); }
 }
 
 function detenerLibertad() {
