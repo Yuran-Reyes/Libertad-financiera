@@ -28,3 +28,25 @@ function dailyBudget({cash, payday, essentials, fx, debts, date}) {
 }
 
 if (typeof module !== 'undefined') module.exports.dailyBudget = dailyBudget;
+
+function remainingReservations(settings, debts, movements, date) {
+ const normalize = value => String(value ?? '').trim().toLocaleLowerCase('es-CR');
+ const categories = new Set(String(settings.essentialCategories ?? '').split(',').map(normalize).filter(Boolean));
+ const included = new Set(Array.isArray(settings.reserveIncludedIds) ? settings.reserveIncludedIds : []);
+ const eligible = movements.filter(movement => movement.date <= date);
+ const spent = eligible.filter(movement => settings.reserveDate && movement.date >= settings.reserveDate &&
+  !included.has(movement.id) && movement.type === 'expense' && movement.cashEffect &&
+  movement.currency === 'CRC' && categories.has(normalize(movement.category)));
+ const essentials = settings.dailyEssentials == null ? null :
+  Math.max(0, (Math.round(settings.dailyEssentials * 100) - spent.reduce((sum, item) => sum + Math.round(item.amount * 100), 0)) / 100);
+ const remainingDebts = debts.map(debt => {
+  if (!debt.id || !debt.due || debt.minimum == null) return debt;
+  const paid = eligible.filter(movement => movement.type === 'payment' && movement.debtId === debt.id &&
+   movement.appliedDue === debt.due && movement.currency === debt.currency);
+  const minimum = Math.max(0, (Math.round(debt.minimum * 100) - paid.reduce((sum, item) => sum + Math.round(item.amount * 100), 0)) / 100);
+  return {...debt, minimum};
+ });
+ return {essentials, debts: remainingDebts};
+}
+
+if (typeof module !== 'undefined') module.exports.remainingReservations = remainingReservations;

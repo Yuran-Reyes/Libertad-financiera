@@ -112,8 +112,16 @@ await page.getByText('Fecha de ingreso y dinero por apartar',{exact:true}).click
 const payday=await page.evaluate(()=>costaRicaDate(Date.now()+5*86400000));
 await page.locator('#payday').fill(payday);
 await page.locator('#dailyessentials').fill('16000');
+await page.locator('#essentialCategories').fill('Supermercado');
 await page.getByRole('button',{name:'Guardar cálculo',exact:true}).click();
 assert.match(await page.locator('#dailysummary').innerText(),/12.*por día durante 5 días/);
+await page.getByRole('button',{name:'Registrar gasto'}).click();
+await page.locator('#txamount').fill('2500');
+await page.locator('#txcat').fill('Supermercado');
+await page.getByRole('button',{name:'Guardar movimiento'}).click();
+await page.locator('nav [data-go="inicio"]').click();
+assert.match(await page.locator('#dailysummary').innerText(),/12.*por día durante 5 días/);
+assert.match(await page.locator('#dailysummary').innerText(),/13.*500/);
 await page.setViewportSize({width:320,height:740});
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
 assert.equal(await page.locator('body').evaluate(body=>getComputedStyle(body).backgroundColor),'rgb(244, 247, 244)');

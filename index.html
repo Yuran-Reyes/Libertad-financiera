@@ -23,8 +23,8 @@
   <form id="dailyform">
    <label>¿Cuándo te entra dinero de nuevo?<input id="payday" type="date" required></label>
    <label>Comida, transporte y otros gastos hasta esa fecha (CRC)<input id="dailyessentials" type="number" inputmode="decimal" min="0" step=".01" required></label>
-   <p class="muted">Incluí lo que aún te falta pagar. Las cuotas de Deudas con fecha de vencimiento se apartan automáticamente. Actualizá lo apartado cuando pagués uno de esos gastos. Escribí 0 si no te queda ninguno.</p>
-   <button class="primary">Guardar cálculo</button>
+   <p class="muted">Incluí lo que aún te falta pagar. Las cuotas de Deudas con fecha de vencimiento se apartan automáticamente. Escribí 0 si no te queda ninguno. Elegí las categorías que querés descontar automáticamente de este apartado.</p>
+   <label>Categorías del apartado (separadas con coma)<input id="essentialCategories" placeholder="Ej. Supermercado, Gasolina"></label><button class="primary">Guardar cálculo</button>
   </form>
  </details>
 </div>
@@ -32,7 +32,7 @@
 <details class="panel"><summary>Ver compromisos registrados</summary><div id="calendar"></div></details>
 <details class="panel"><summary>Ver actividad del mes</summary><label>Mes<input id="month" type="month"></label><div id="monthly"></div><details><summary>Ver gastos por categoría</summary><div id="categories"></div></details></details>
 </section>
-<section id="mov" hidden><div class="row"><h2>Movimientos</h2><button id="newtx" class="primary">＋ Nuevo</button></div><form id="txform" class="panel" hidden><input id="txid" type="hidden"><div class="formgrid"><label>Fecha<input id="txdate" type="date" required></label><label>Tipo<select id="txtype"><option value="expense">Gasto</option><option value="income">Ingreso</option><option value="payment">Pago de deuda</option><option value="transfer">Transferencia</option><option value="saving">Ahorro</option><option value="credit">Compra a crédito</option><option value="pendingout">Salida sin clasificar</option><option value="pendingin">Entrada sin clasificar</option></select></label><label>Monto<input id="txamount" type="number" min=".01" step=".01" required></label><label>Moneda<select id="txcurrency"><option>CRC</option><option>USD</option></select></label><label>Categoría<input id="txcat" required placeholder="Alimentación"></label><label>Descripción<input id="txnote" placeholder="Comercio o detalle"></label></div><div id="paymentfields" hidden><label>Préstamo asociado<select id="txdebt"></select></label><label>Abono a capital confirmado (opcional)<input id="txprincipal" type="number" min="0" step=".01" placeholder="Dejar vacío si no se conoce"></label><div class="formgrid"><label>Intereses pagados (opcional)<input id="txinterest" type="number" min="0" step=".01"></label><label>Comisiones pagadas (opcional)<input id="txfees" type="number" min="0" step=".01"></label></div><small>El saldo calculado se ajusta con el capital confirmado.</small></div><label><input id="txcash" type="checkbox" style="width:auto"> Sumar o restar de mi disponible en colones</label><div class="actions"><button class="primary">Guardar movimiento</button><button type="button" id="txcancel">Cerrar</button><button type="button" id="txclear">Nuevo</button></div></form><details class="panel"><summary>Importar estado de cuenta CSV</summary><form id="statementform">
+<section id="mov" hidden><div class="row"><h2>Movimientos</h2><button id="newtx" class="primary">＋ Nuevo</button></div><form id="txform" class="panel" hidden><input id="txid" type="hidden"><div class="formgrid"><label>Fecha<input id="txdate" type="date" required></label><label>Tipo<select id="txtype"><option value="expense">Gasto</option><option value="income">Ingreso</option><option value="payment">Pago de deuda</option><option value="transfer">Transferencia</option><option value="saving">Ahorro</option><option value="credit">Compra a crédito</option><option value="pendingout">Salida sin clasificar</option><option value="pendingin">Entrada sin clasificar</option></select></label><label>Monto<input id="txamount" type="number" min=".01" step=".01" required></label><label>Moneda<select id="txcurrency"><option>CRC</option><option>USD</option></select></label><label>Categoría<input id="txcat" required placeholder="Alimentación"></label><label>Descripción<input id="txnote" placeholder="Comercio o detalle"></label></div><div id="paymentfields" hidden><label>Préstamo asociado<select id="txdebt"></select></label><label><input type="checkbox" id="txdue" style="width:auto"> Este pago cubre la cuota con el vencimiento registrado</label><label>Abono a capital confirmado (opcional)<input id="txprincipal" type="number" min="0" step=".01" placeholder="Dejar vacío si no se conoce"></label><div class="formgrid"><label>Intereses pagados (opcional)<input id="txinterest" type="number" min="0" step=".01"></label><label>Comisiones pagadas (opcional)<input id="txfees" type="number" min="0" step=".01"></label></div><small>El saldo calculado se ajusta con el capital confirmado.</small></div><label><input id="txcash" type="checkbox" style="width:auto"> Sumar o restar de mi disponible en colones</label><div class="actions"><button class="primary">Guardar movimiento</button><button type="button" id="txcancel">Cerrar</button><button type="button" id="txclear">Nuevo</button></div></form><details class="panel"><summary>Importar estado de cuenta CSV</summary><form id="statementform">
 <p class="muted">Use los encabezados <code>fecha,referencia,moneda,monto,descripcion</code>. Fecha AAAA-MM-DD, moneda CRC o USD, punto decimal, salidas negativas y entradas positivas.</p>
 <div class="formgrid"><label>Alias de la cuenta<input id="statementaccount" required maxlength="40" placeholder="Ej. Tarjeta principal"></label>
 <label>Banco<select id="statementbank"><option value="otro">Otro banco</option><option value="bac">BAC</option></select></label></div>
@@ -68,9 +68,11 @@ function cashDelta(t,e){if(!t.cashEffect||!canAffectCash(t,e.date)||(e.cashInclu
 function cashNow(){const e=state.emergency;if(e.reportedAvailable==null)return null;const date=today();return e.reportedAvailable+sum(state.tx,t=>t.date<=date?cashDelta(t,e):0)}
 function upcoming(){return (Array.isArray(state.emergency.pending)?state.emergency.pending:[]).filter(p=>p.paid!==true)}
 function renderDaily(cash,debts){
- const {payday,dailyEssentials:essentials,fx}=state.settings;
+ const {payday,fx}=state.settings;
  const date=today();
- const result=dailyBudget({cash,payday,essentials,fx,debts,date});
+ const remaining=remainingReservations(state.settings,debts,state.tx,date);
+ const {essentials}=remaining;
+ const result=dailyBudget({cash,payday,essentials,fx,debts:remaining.debts,date});
  let detail;
  if(cash==null)detail='<p>Confirmá tu saldo para calcular cuánto podés gastar.</p>';
  else if(payday&&payday<=date)detail='<p>Actualizá la fecha de tu próximo ingreso.</p>';
@@ -88,6 +90,7 @@ function renderDaily(cash,debts){
 function renderRecovery(s, cash, due){
  renderDaily(cash,s.ext);
  const p=recoveryPlan(state.settings,s.ext,today());
+ p.approaching=remainingReservations(state.settings,p.approaching,state.tx,today()).debts.filter(debt=>debt.minimum!==0);
  const missingBudget=s.inc==null||s.living==null;
  const pending=due.length+p.approaching.length;
  const firstDue=p.approaching[0];
@@ -178,6 +181,13 @@ $('txform').onsubmit=event=>{
   return;
  }
  const d=state.debts.find(debt=>debt.id===t.debtId);
+ if(payment&&$('txdue').checked){
+  if(!d?.due||d.currency!==t.currency){
+   toast('Elegí una deuda con vencimiento en la misma moneda.');
+   return;
+  }
+  t.appliedDue=old?.debtId===d.id&&old.appliedDue?old.appliedDue:d.due;
+ }else delete t.appliedDue;
  if(t.principalPaid!=null){
   const balance=d?liveDebt(d,old?.id):null;
   if(!d?.asof||t.date<d.asof||d.currency!==t.currency||balance==null||t.principalPaid>balance){
@@ -194,7 +204,7 @@ $('txform').onsubmit=event=>{
  if(commit({...state,tx:[...others,t]})){clearTx();$('txform').hidden=true;toast('Movimiento guardado')}
 };
 $('debtform').onsubmit=e=>{e.preventDefault();const old=state.debts.find(d=>d.id===$('did').value),d={...old,id:old?.id||id(),bank:$('dbank').value,name:$('dname').value,type:$('dtype').value,currency:$('dcurrency').value,balance:num($('dbalance').value),minimum:num($('dminimum').value),apr:num($('dapr').value),asof:$('dasof').value,due:$('ddue').value,status:$('dstatus').value,notes:$('dnotes').value,payroll:$('dpayroll').checked};if(!old||old.balance!==d.balance||old.asof!==d.asof)d.principalIncludedIds=state.tx.filter(t=>t.debtId===d.id).map(t=>t.id);if(commit({...state,debts:[...state.debts.filter(x=>x.id!==d.id),d]})){clearDebt();$('debtform').hidden=true;toast('Deuda guardada')}};
-document.body.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset;if(a.cash){go('inicio');$('cashpanel').hidden=false;$('cashnotice').textContent='';$('casherror').textContent='';$('cash').value='';b.setAttribute('aria-expanded','true');$('cash').focus();$('cashpanel').scrollIntoView({block:'nearest'})}if(a.review){go('mov');$('txfilter').value='review';$('search').value='';renderTx()}if(a.homeplan)go('plan');if(a.budget){go('plan');$('budgetpanel').open=true;$('budgetpanel').scrollIntoView();$('income').focus({preventScroll:true})}if(a.homedebts)go('deudas');if(a.paid!=null&&confirm('¿Confirmar que esta obligación ya está resuelta? Registre el pago por separado si corresponde.')){const p=state.emergency.pending.map((x,i)=>i===+a.paid?{...x,paid:true}:x);commit({...state,emergency:{...state.emergency,pending:p}})}if(a.pay!=null){const d=state.debts[+a.pay];openTx('payment');$('txcurrency').value=d.currency;$('txcat').value='Pago de deuda';$('txnote').value=d.bank+' · '+d.name;$('txdebt').value=d.id;$('txcash').checked=false;toast('Indique el capital únicamente si está confirmado.')}if(a.te!=null){const t=state.tx[+a.te];for(const [f,k] of Object.entries({txid:'id',txdate:'date',txtype:'type',txamount:'amount',txcurrency:'currency',txcat:'category',txnote:'note'}))$(f).value=t[k]??'';$('txcash').checked=!!t.cashEffect;$('txdebt').value=t.debtId||'';$('txprincipal').value=t.principalPaid??'';$('txinterest').value=t.interestPaid??'';$('txfees').value=t.feesPaid??'';paymentFields();$('txform').hidden=false;$('txform').scrollIntoView()}if(a.td!=null&&confirm('¿Eliminar movimiento?'))deleteTx(+a.td);if(a.de!=null){const d=state.debts[+a.de];for(const [f,k] of Object.entries({did:'id',dbank:'bank',dname:'name',dtype:'type',dcurrency:'currency',dbalance:'balance',dminimum:'minimum',dapr:'apr',dasof:'asof',ddue:'due',dstatus:'status',dnotes:'notes'}))$(f).value=d[k]??'';$('dpayroll').checked=payroll(d);$('debtform').hidden=false;$('debtform').scrollIntoView()}if(a.dd!=null&&confirm('¿Eliminar obligación?'))commit({...state,debts:state.debts.filter((_,i)=>i!==+a.dd)});});
+document.body.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset;if(a.cash){go('inicio');$('cashpanel').hidden=false;$('cashnotice').textContent='';$('casherror').textContent='';$('cash').value='';b.setAttribute('aria-expanded','true');$('cash').focus();$('cashpanel').scrollIntoView({block:'nearest'})}if(a.review){go('mov');$('txfilter').value='review';$('search').value='';renderTx()}if(a.homeplan)go('plan');if(a.budget){go('plan');$('budgetpanel').open=true;$('budgetpanel').scrollIntoView();$('income').focus({preventScroll:true})}if(a.homedebts)go('deudas');if(a.paid!=null&&confirm('¿Confirmar que esta obligación ya está resuelta? Registre el pago por separado si corresponde.')){const p=state.emergency.pending.map((x,i)=>i===+a.paid?{...x,paid:true}:x);commit({...state,emergency:{...state.emergency,pending:p}})}if(a.pay!=null){const d=state.debts[+a.pay];openTx('payment');$('txcurrency').value=d.currency;$('txcat').value='Pago de deuda';$('txnote').value=d.bank+' · '+d.name;$('txdebt').value=d.id;$('txcash').checked=false;toast('Indique el capital únicamente si está confirmado.')}if(a.te!=null){const t=state.tx[+a.te];for(const [f,k] of Object.entries({txid:'id',txdate:'date',txtype:'type',txamount:'amount',txcurrency:'currency',txcat:'category',txnote:'note'}))$(f).value=t[k]??'';$('txcash').checked=!!t.cashEffect;$('txdebt').value=t.debtId||'';$('txprincipal').value=t.principalPaid??'';$('txdue').checked=Boolean(t.appliedDue);$('txinterest').value=t.interestPaid??'';$('txfees').value=t.feesPaid??'';paymentFields();$('txform').hidden=false;$('txform').scrollIntoView()}if(a.td!=null&&confirm('¿Eliminar movimiento?'))deleteTx(+a.td);if(a.de!=null){const d=state.debts[+a.de];for(const [f,k] of Object.entries({did:'id',dbank:'bank',dname:'name',dtype:'type',dcurrency:'currency',dbalance:'balance',dminimum:'minimum',dapr:'apr',dasof:'asof',ddue:'due',dstatus:'status',dnotes:'notes'}))$(f).value=d[k]??'';$('dpayroll').checked=payroll(d);$('debtform').hidden=false;$('debtform').scrollIntoView()}if(a.dd!=null&&confirm('¿Eliminar obligación?'))commit({...state,debts:state.debts.filter((_,i)=>i!==+a.dd)});});
 function deleteTx(index){
  const movement=state.tx[index];
  if(!movement)return;
@@ -237,15 +247,25 @@ $('statementform').onsubmit=async event=>{
 };
 function loadForms(){
  for(const k of ['income','living','buffer','fx','payday'])$(k).value=state.settings[k]??'';
- $('dailyessentials').value=state.settings.dailyEssentials??'';
+ const current=remainingReservations(state.settings,[],state.tx,today());
+ $('dailyessentials').value=current.essentials??'';
+ $('essentialCategories').value=state.settings.essentialCategories??'';
  $('payday').min=costaRicaDate(Date.now()+86400000);
 }
+$('dailysettings').addEventListener('toggle',()=>{
+ if(!$('dailysettings').open)return;
+ const current=remainingReservations(state.settings,[],state.tx,today());
+ $('dailyessentials').value=current.essentials??'';
+});
 $('dailyform').onsubmit=event=>{
  event.preventDefault();
  const payday=$('payday').value;
  const dailyEssentials=num($('dailyessentials').value);
  if(payday<=today()||!Number.isFinite(dailyEssentials)||dailyEssentials<0)return;
- if(commit({...state,settings:{...state.settings,payday,dailyEssentials}})){
+ const essentialCategories=$('essentialCategories').value.trim();
+ const reserveDate=today();
+ const reserveIncludedIds=state.tx.filter(t=>t.date<=reserveDate).map(t=>t.id);
+ if(commit({...state,settings:{...state.settings,payday,dailyEssentials,essentialCategories,reserveDate,reserveIncludedIds}})){
   $('dailysettings').open=false;
   toast('Cálculo diario actualizado');
  }
