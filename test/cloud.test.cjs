@@ -69,10 +69,10 @@ test('reanuda el punto guardado y conserva un solo aviso por referencia', () => 
  const {api, properties, sheets, queries} = fixture();
  api.sincronizarLibertad();
  const checkpoint = JSON.parse(properties.get('LF_WINDOW'));
- assert.equal(checkpoint.pageToken, '10');
+ assert.equal(checkpoint.pageToken, '1');
  assert.equal(properties.has('LF_LAST'), false);
- api.sincronizarLibertad();
- assert.equal(queries[10].pageToken, '10');
+ for (let i=1; i<12; i++) api.sincronizarLibertad();
+ assert.equal(queries[1].pageToken, '1');
  assert.equal(queries[0].q, queries[11].q);
  assert.equal(properties.has('LF_WINDOW'), false);
  assert.equal(properties.get('LF_LAST'), String(checkpoint.before * 1000));
@@ -83,6 +83,7 @@ test('reanuda el punto guardado y conserva un solo aviso por referencia', () => 
 
 test('reintenta la página fallida y evita registrar detalles privados en Control', () => {
  const {api, properties, sheets, queries} = fixture({failPage: 1});
+ api.sincronizarLibertad();
  assert.throws(() => api.sincronizarLibertad(), /Falló la sincronización/);
  assert.equal(JSON.parse(properties.get('LF_WINDOW')).pageToken, '1');
  assert.doesNotMatch(JSON.stringify(sheets.get('Control').rows), /synthetic quota error/);
