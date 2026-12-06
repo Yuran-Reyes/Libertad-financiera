@@ -50,3 +50,47 @@ function remainingReservations(settings, debts, movements, date) {
 }
 
 if (typeof module !== 'undefined') module.exports.remainingReservations = remainingReservations;
+
+function spendingReview(movements, date, essentialCategories) {
+ const month = date.slice(0, 7);
+ const totals = {CRC:{income:0,expense:0,pending:0},USD:{income:0,expense:0,pending:0}};
+ const groups = new Map();
+ const normalize = value => String(value ?? '').trim().toLocaleLowerCase('es-CR');
+ const essentials = new Set(String(essentialCategories ?? '').split(',').map(normalize));
+ for (const movement of movements) {
+  if (!totals[movement.currency] || !movement.date.startsWith(month) || movement.date > date) continue;
+  const {type, currency, amount} = movement;
+  if (type === 'income') totals[currency].income += amount;
+  if (['expense','credit'].includes(type)) totals[currency].expense += amount;
+  if (['pendingin','pendingout'].includes(type)) totals[currency].pending++;
+  if (!['expense','credit'].includes(type) || essentials.has(normalize(movement.category))) continue;
+  if (amount > (currency === 'CRC' ? 5000 : 10)) continue;
+  const merchant = String(movement.note ?? '').replace(/\s*·\s*aviso BAC$/i, '').trim();
+  const label = merchant || movement.category || 'Sin descripción';
+  const key = currency + ':' + normalize(label);
+  const group = groups.get(key) || {label, currency, count:0, total:0};
+  group.count++;
+  group.total += amount;
+  groups.set(key,group);
+ }
+ return {totals, repeated:[...groups.values()].filter(group=>group.count>=2)
+  .sort((a,b)=>a.currency.localeCompare(b.currency)||b.total-a.total).slice(0,6)};
+}
+
+function debtExitPlan({monthly, debts, afterReservations, commitments, dailyBudget}) {
+ const open = debts.filter(debt => debt.balance !== 0 || debt.minimum > 0);
+ if (monthly.margin == null) return {stage:'budget'};
+ if (monthly.margin < 0) return {stage:'deficit', amount:-monthly.margin};
+ if (commitments || afterReservations.some(debt=>debt.minimum!==0)) return {stage:'due'};
+ if (!debts.length) return {stage:'debt-data'};
+ if (!open.length) return {stage:'saving',amount:Math.max(0,monthly.margin),savings:Math.max(0,Math.min(monthly.target,monthly.margin))};
+ const available = Math.max(0, Math.round((monthly.margin-monthly.target)*100)/100);
+ if (!available) return {stage:'reserve'};
+ if (open.some(debt=>!Number.isFinite(debt.apr)||!Number.isFinite(debt.balance)||debt.balance<=0)) return {stage:'debt-data'};
+ if (!dailyBudget || dailyBudget.missing || dailyBudget.remaining <= 0) return {stage:'cash'};
+ const focus = [...open].sort((a,b)=>b.apr-a.apr)[0];
+ const availableCash = Math.max(0, Math.floor(dailyBudget.remaining));
+ return {stage:'debt', focus, amount:Math.min(available,availableCash)};
+}
+
+if (typeof module !== 'undefined') Object.assign(module.exports,{spendingReview,debtExitPlan});
