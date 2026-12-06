@@ -24,3 +24,13 @@ test('deja pendiente la meta cuando falta el tipo de cambio o una cuota', () => 
  assert.equal(unknown.shortfall, null);
  assert.equal(recoveryPlan(budget, [], '2026-12-06').target, 0);
 });
+
+test('divide lo que queda hasta el próximo ingreso luego de apartar las cuotas', () => {
+ const {dailyBudget}=require('../recovery.js');
+ const input={cash:60000,payday:'2026-12-12',date:'2026-12-06',essentials:12000,fx:500,debts:[]};
+ input.debts=[{currency:'USD',minimum:12,due:'2026-12-08'},{currency:'CRC',minimum:8000,due:'2026-12-12'},{currency:'CRC',minimum:9000,due:'2026-12-13'}];
+ assert.deepEqual(dailyBudget(input),{days:6,reserved:14000,remaining:34000,daily:5666});
+ assert.equal(dailyBudget({...input,cash:20000}).daily,0);
+ assert.equal(dailyBudget({...input,fx:null}).missing,true);
+ assert.equal(dailyBudget({...input,payday:input.date}),null);
+});

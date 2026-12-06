@@ -15,3 +15,16 @@ function recoveryPlan(budget, debts, date) {
  return {target, margin, shortfall, unknown, needsRate, approaching};
 }
 if (typeof module !== 'undefined') module.exports = {recoveryPlan};
+
+function dailyBudget({cash, payday, essentials, fx, debts, date}) {
+ const days = (Date.parse(payday) - Date.parse(date)) / 86400000;
+ if (!Number.isInteger(days) || days < 1 || !Number.isFinite(essentials) || essentials < 0 || !Number.isFinite(cash)) return null;
+ const due = debts.filter(debt => (debt.balance !== 0 || debt.minimum > 0) && debt.due && debt.due <= payday);
+ const missing = due.some(debt => debt.minimum == null || (debt.currency === 'USD' && debt.minimum > 0 && !(fx > 0)));
+ if (missing) return {missing: true};
+ const reserved = due.reduce((amount, debt) => amount + Math.round((debt.minimum || 0) * (debt.currency === 'USD' ? (fx || 0) : 1) * 100), 0) / 100;
+ const remaining = Math.round((cash - essentials - reserved) * 100) / 100;
+ return {days, reserved, remaining, daily: Math.max(0, Math.floor(remaining / days))};
+}
+
+if (typeof module !== 'undefined') module.exports.dailyBudget = dailyBudget;

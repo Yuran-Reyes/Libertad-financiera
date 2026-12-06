@@ -17,6 +17,17 @@
 </div>
 <div id="cashnotice" role="status"></div>
 <div class="actions home-tools"><button id="quickExpense"><span aria-hidden="true">−</span> Registrar gasto</button><button id="quickIncome"><span aria-hidden="true">+</span> Registrar ingreso</button></div>
+<div class="panel daily-card">
+ <div id="dailysummary"></div>
+ <details id="dailysettings"><summary>Fecha de ingreso y dinero por apartar</summary>
+  <form id="dailyform">
+   <label>¿Cuándo te entra dinero de nuevo?<input id="payday" type="date" required></label>
+   <label>Comida, transporte y otros gastos hasta esa fecha (CRC)<input id="dailyessentials" type="number" inputmode="decimal" min="0" step=".01" required></label>
+   <p class="muted">Incluí lo que aún te falta pagar. Las cuotas de Deudas con fecha de vencimiento se apartan automáticamente. Actualizá lo apartado cuando pagués uno de esos gastos. Escribí 0 si no te queda ninguno.</p>
+   <button class="primary">Guardar cálculo</button>
+  </form>
+ </details>
+</div>
 <div id="summary"></div>
 <details class="panel"><summary>Ver compromisos registrados</summary><div id="calendar"></div></details>
 <details class="panel"><summary>Ver actividad del mes</summary><label>Mes<input id="month" type="month"></label><div id="monthly"></div><details><summary>Ver gastos por categoría</summary><div id="categories"></div></details></details>
@@ -56,7 +67,26 @@ function card(label,val,cls=''){return '<div class="panel"><small>'+esc(label)+'
 function cashDelta(t,e){if(!t.cashEffect||!canAffectCash(t,e.date)||(e.cashIncludedIds||[]).includes(t.id))return 0;return ['income','pendingin'].includes(t.type)?t.amount:['expense','payment','saving','pendingout'].includes(t.type)?-t.amount:0}
 function cashNow(){const e=state.emergency;if(e.reportedAvailable==null)return null;const date=today();return e.reportedAvailable+sum(state.tx,t=>t.date<=date?cashDelta(t,e):0)}
 function upcoming(){return (Array.isArray(state.emergency.pending)?state.emergency.pending:[]).filter(p=>p.paid!==true)}
+function renderDaily(cash,debts){
+ const {payday,dailyEssentials:essentials,fx}=state.settings;
+ const date=today();
+ const result=dailyBudget({cash,payday,essentials,fx,debts,date});
+ let detail;
+ if(cash==null)detail='<p>Confirmá tu saldo para calcular cuánto podés gastar.</p>';
+ else if(payday&&payday<=date)detail='<p>Actualizá la fecha de tu próximo ingreso.</p>';
+ else if(!result)detail='<p>Indicá cuándo te entra dinero y cuánto necesitás apartar hasta esa fecha.</p>';
+ else if(result.missing)detail='<p>Falta una cuota o un tipo de cambio para calcular el disponible diario.</p><button data-homeplan="1">Revisar mi plan</button>';
+ else{
+  const {days,daily,reserved,remaining}=result;
+  const dateLabel=new Intl.DateTimeFormat('es-CR',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(payday+'T12:00:00Z'));
+  detail='<strong class="daily-amount">'+money(daily)+'</strong><span> por día durante '+days+(days===1?' día':' días')+', hasta el '+esc(dateLabel)+'</span>'+
+   (remaining<0?'<p class="payment-hint">Te faltan '+money(-remaining)+' para cubrir lo apartado.</p>':'')+
+   '<p class="muted">Apartado: '+money(essentials)+' para gastos y '+money(reserved)+' para cuotas registradas. Revisá lo que falte por registrar.</p>';
+ }
+ $('dailysummary').innerHTML='<h2>Cuánto podés gastar por día</h2>'+detail;
+}
 function renderRecovery(s, cash, due){
+ renderDaily(cash,s.ext);
  const p=recoveryPlan(state.settings,s.ext,today());
  const missingBudget=s.inc==null||s.living==null;
  const pending=due.length+p.approaching.length;
@@ -205,7 +235,21 @@ $('statementform').onsubmit=async event=>{
   review.append(apply);
  }catch(error){review.textContent=error.message}
 };
-function loadForms(){for(const k of ['income','living','buffer','fx'])$(k).value=state.settings[k]??''}
+function loadForms(){
+ for(const k of ['income','living','buffer','fx','payday'])$(k).value=state.settings[k]??'';
+ $('dailyessentials').value=state.settings.dailyEssentials??'';
+ $('payday').min=costaRicaDate(Date.now()+86400000);
+}
+$('dailyform').onsubmit=event=>{
+ event.preventDefault();
+ const payday=$('payday').value;
+ const dailyEssentials=num($('dailyessentials').value);
+ if(payday<=today()||!Number.isFinite(dailyEssentials)||dailyEssentials<0)return;
+ if(commit({...state,settings:{...state.settings,payday,dailyEssentials}})){
+  $('dailysettings').open=false;
+  toast('Cálculo diario actualizado');
+ }
+};
 $('budgetform').onsubmit=e=>{e.preventDefault();if(commit({...state,settings:{...state.settings,income:num($('income').value),living:num($('living').value),buffer:num($('buffer').value),fx:num($('fx').value)}}))toast('Presupuesto guardado')};
 $('cashcancel').onclick=()=>{
  $('cashpanel').hidden=true;
