@@ -62,7 +62,7 @@ function fixture({ failPage, locked = false } = {}) {
    get: (_, id) => message(id)
   }}}
  };
- return {api: runInNewContext(code + '\n({sincronizarLibertad, gmailParse})', ctx), properties, sheets, queries};
+ return {api: runInNewContext(code + '\n({sincronizarLibertad, gmailParse, lfBody_})', ctx), properties, sheets, queries};
 }
 
 test('reanuda el punto guardado y conserva un solo aviso por referencia', () => {
@@ -105,4 +105,17 @@ test('rechaza avisos desconocidos, declinados y SINPE entrantes ambiguos', () =>
  assert.equal(api.gmailParse('Notificación de transacción', 'ejemplo@example.com', body, 'x', '2026-06-01'), null);
  assert.equal(api.gmailParse('Notificación de transacción declinada', 'aviso@baccredomatic.cr', body, 'x', '2026-06-01'), null);
  assert.equal(api.gmailParse('Notificación transacción SINPE', 'aviso@baccredomatic.cr', 'Movimiento recibido en su cuenta', 'x', '2026-06-01'), null);
+});
+
+test('lee un SINPE BAC con acentos HTML y separaciones entre celdas', () => {
+ const {api}=fixture();
+ const html='<table><tr><td>desde su cuenta</td><td>por un monto de 1,200.00 Colones</td></tr>'+
+  '<tr><td>con el n&uacute;mero de referencia 12345</td><td>por concepto de Ejemplo,</td></tr>'+
+  '<tr><td>la cual se aplic&oacute; correctamente el 01/06/2026</td></tr></table>';
+ const body=api.lfBody_({mimeType:'text/html',body:{data:Buffer.from(html).toString('base64url')}});
+ const tx=api.gmailParse('Notificacion Transaccion SINPE Movil','avisos@baccredomatic.cr',body,'example','2026-06-01');
+ assert.equal(tx.type,'pendingout');
+ assert.equal(tx.amount,1200);
+ assert.equal(tx.currency,'CRC');
+ assert.equal(tx.sourceRef,'12345');
 });

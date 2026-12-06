@@ -10,7 +10,7 @@ test('gastos e ingresos nuevos en colones actualizan el disponible por defecto',
 });
 
 test('solo la compra identificada como débito posterior al saldo base se aplica automáticamente', () => {
- const classify = (label,date) => applyNoticeToBalance({currency:'CRC',date,...classifyCardNotice(label)},baseline);
+ const classify = (label,date) => applyNoticeToBalance({currency:'CRC',date,authenticated:true,...classifyCardNotice(label)},baseline);
  assert.equal(classify('Débito','2026-12-07').cashEffect,true);
  assert.equal(classify('Débito','2026-12-06').cashEffect,false);
  assert.equal(classify('Crédito','2026-12-07').type,'credit');
@@ -27,4 +27,11 @@ test('acepta montos escritos en Android y rechaza entradas ambiguas', () => {
  assert.equal(parseConfirmedBalance('0'),0);
  assert.ok(Number.isNaN(parseConfirmedBalance('')));
  assert.ok(Number.isNaN(parseConfirmedBalance('45,00.50')));
+});
+
+test('un SINPE sin autenticación o sin consentimiento conserva el saldo', () => {
+ const notice={type:'pendingout',sinpeOut:true,currency:'CRC',date:'2026-12-07'};
+ assert.equal(applyNoticeToBalance(notice,baseline,true).cashEffect,false);
+ assert.equal(applyNoticeToBalance({...notice,authenticated:true},baseline).cashEffect,false);
+ assert.equal(applyNoticeToBalance({...notice,authenticated:true},baseline,true).cashEffect,true);
 });

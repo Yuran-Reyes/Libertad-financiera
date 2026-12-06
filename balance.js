@@ -16,10 +16,12 @@ function classifyCardNotice(label) {
  return {type: 'pendingout'};
 }
 
-function applyNoticeToBalance(movement, baseline) {
+function applyNoticeToBalance(movement, baseline, includeSinpe=false) {
  // An email timestamp does not establish whether a same-day charge is in the confirmed balance.
- return {...movement, cashEffect: movement.debitNotice === true &&
-  movement.date > baseline.date && defaultCashEffect(movement, baseline.date)};
+ const debit = movement.debitNotice === true && movement.type === 'expense';
+ const transfer = includeSinpe && movement.sinpeOut === true && movement.type === 'pendingout';
+ return {...movement, cashEffect: movement.authenticated === true && (debit || transfer) &&
+  movement.date > baseline.date && canAffectCash(movement, baseline.date)};
 }
 
 if (typeof module !== 'undefined') module.exports = {canAffectCash, defaultCashEffect, classifyCardNotice, applyNoticeToBalance};

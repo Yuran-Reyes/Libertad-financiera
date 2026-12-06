@@ -8,9 +8,9 @@ function gmailField(body,label){const m=body.match(new RegExp('(?:^|\\n)\\s*'+la
 function gmailAmount(s){const a=String(s).trim();if(!/^\d{1,3}(?:,\d{3})*(?:\.\d{2})?$|^\d+(?:\.\d{2})?$/.test(a))return null;const n=Number(a.replace(/,/g,''));return Number.isFinite(n)&&n>0?n:null}
 function gmailDate(s){const m=s.match(/(\d{2})[/-](\d{2})[/-](\d{4})/);return m?m[3]+'-'+m[2]+'-'+m[1]:null}
 function gmailCategory(name){return /NETFLIX|SPOTIFY|SUNO|DISNEY|PRIME VIDEO|CHATGPT|GOOGLE ONE/i.test(name)?'Suscripciones':/TACO BELL|BURGER KING|RESTAURANT|PIZZA|MC DONALD/i.test(name)?'Alimentación':/GASOLINA|DELTA EL CRUCE|UNOPETROL|ESTACION DE SERVICIO/i.test(name)?'Gasolina':/SUPERMERCADO|WALMART|MAXI PALI|MAS Y MAS/i.test(name)?'Supermercado':'Por clasificar'}
-function gmailParse(subject,from,body,msgid,localDate){const mailbox=(from.match(/<([^<>]+)>\s*$/)?.[1]||from).trim();if(!/^[^@<>\s]+@baccredomatic\.cr$/i.test(mailbox)||/declinad[ao]|rechazad[ao]|fondosinsuficientes/i.test(subject+' '+body.slice(0,600)))return null;
+function gmailParse(subject,from,body,msgid,localDate){const mailbox=(from.match(/<([^<>]+)>\s*$/)?.[1]||from).trim();if(!/^[^@<>\s]+@baccredomatic\.cr$/i.test(mailbox)||/declinad[ao]|rechazad[ao]|fondos\s*insuficientes|revers[oaó]|anulad[ao]/i.test(subject+' '+body.slice(0,600)))return null;
 if(/notificaci[oó]n de transacci[oó]n/i.test(subject)){const merchant=gmailField(body,'Comercio'),ref=gmailField(body,'Referencia'),kind=gmailField(body,'Tipo de Transacci[oó]n'),m=gmailField(body,'Monto').match(/^(CRC|USD)\s+([\d,.]+)$/i);if(!merchant||!/^\d+$/.test(ref)||kind.toUpperCase()!=='COMPRA'||!m)return null;const amount=gmailAmount(m[2]);if(!amount)return null;return {id:'gmail-bac-'+ref,date:gmailDate(subject)||localDate,type:'pendingout',amount,currency:m[1].toUpperCase(),category:gmailCategory(merchant),note:merchant+' · aviso BAC',source:'gmail',sourceRef:ref,sourceMessage:msgid,cashEffect:false}}
-if(/notificaci[oó]n transacci[oó]n sinpe/i.test(subject)){const m=body.match(/por un monto de\s+([\d,.]+)\s+(Colones|D[oó]lares)\s+con el n[uú]mero de referencia\s+(\d+)\s+por concepto de\s+(.+?),\s+la cual se aplic[oó] correctamente el\s+(\d{2}\/\d{2}\/\d{4})/i);if(!m||!/desde su cuenta/i.test(body))return null;const amount=gmailAmount(m[1]);if(!amount)return null;return {id:'gmail-bac-'+m[3],date:gmailDate(m[5]),type:'pendingout',amount,currency:/colones/i.test(m[2])?'CRC':'USD',category:'SINPE pendiente',note:m[4].replace(/_+/g,' ').trim()+' · aviso BAC',source:'gmail',sourceRef:m[3],sourceMessage:msgid,cashEffect:false}}return null}
+if(/notificaci[oó]n transacci[oó]n sinpe/i.test(subject)){body=body.replace(/\s+/g,' ');const m=body.match(/por un monto de\s+([\d,.]+)\s+(Colones|D[oó]lares)\s+con el n[uú]mero de referencia\s+(\d+)\s+por concepto de\s+(.+?),\s+la cual se aplic[oó] correctamente el\s+(\d{2}\/\d{2}\/\d{4})/i);if(!m||!/desde su cuenta/i.test(body))return null;const amount=gmailAmount(m[1]);if(!amount)return null;return {id:'gmail-bac-'+m[3],date:gmailDate(m[5]),type:'pendingout',amount,currency:/colones/i.test(m[2])?'CRC':'USD',category:'SINPE pendiente',note:m[4].replace(/_+/g,' ').trim()+' · aviso BAC',source:'gmail',sourceRef:m[3],sourceMessage:msgid,cashEffect:false}}return null}
 
 function instalarLibertad(){
  const ss=SpreadsheetApp.getActiveSpreadsheet();if(!ss)throw new Error('Abra Apps Script desde Extensiones de su hoja privada.');
@@ -26,7 +26,19 @@ function lfRows_(sh,n){return sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-
 function lfSafe_(s){s=String(s??'');return /^[=+\-@\t\r]/.test(s)?"'"+s:s}
 function lfDecode_(s){if(!s)return '';try{return Utilities.newBlob(Utilities.base64DecodeWebSafe(s)).getDataAsString('UTF-8')}catch(e){return ''}}
 function lfParts_(p){return [p,...(p.parts||[]).flatMap(lfParts_)]}
-function lfBody_(p){const parts=lfParts_(p),plain=parts.filter(x=>x.mimeType==='text/plain').map(x=>lfDecode_(x.body?.data)).join('\n');if(plain.trim())return plain;return parts.filter(x=>x.mimeType==='text/html').map(x=>lfDecode_(x.body?.data)).join('\n').replace(/<\/(?:p|div|tr|td|li)>|<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&#(?:243|xF3);/gi,'ó').replace(/&#(?:250|xFA);/gi,'ú')}
+function lfBody_(payload) {
+ const parts = lfParts_(payload);
+ const plain = parts.filter(part => part.mimeType === 'text/plain').map(part => lfDecode_(part.body?.data)).join('\n');
+ if (plain.trim()) return plain;
+ const entities = {nbsp:' ',amp:'&',aacute:'á',eacute:'é',iacute:'í',oacute:'ó',uacute:'ú',ntilde:'ñ'};
+ return parts.filter(part => part.mimeType === 'text/html').map(part => lfDecode_(part.body?.data)).join('\n')
+  .replace(/<\/(?:p|div|tr|td|li)>|<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'')
+  .replace(/&(#[0-9]+|#x[0-9a-f]+|[a-z]+);/gi,(entity,key)=>{
+   if (!key.startsWith('#')) return entities[key.toLowerCase()] ?? entity;
+   const value = key[1].toLowerCase() === 'x' ? parseInt(key.slice(2),16) : Number(key.slice(1));
+   return value <= 0x10FFFF ? String.fromCodePoint(value) : entity;
+  });
+}
 // Las ventanas cerradas se guardan antes de consultar. Un reintento conserva
 // el rango y puede repetir una página sin duplicar las filas que ya se escribieron.
 function lfWindow_(props, now) {
