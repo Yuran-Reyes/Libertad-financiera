@@ -1,0 +1,40 @@
+:root {
+ color-scheme: light;
+ --bg: #f4f7f4;
+ --panel: #ffffff;
+ --muted: #465a52;
+ --line: #d7e1db;
+ --mint: #174c3b;
+ --red: #a22b27;
+}
+body {color: #182c25; font-family: "Instrument Sans", system-ui, sans-serif;}
+header, main {max-width: 680px;}
+header {align-items: center; padding-block: 20px 12px;}
+header h1 {margin: 0; font-size: clamp(18px, 5vw, 25px); letter-spacing: -.035em;}
+main {padding-bottom: 110px;}
+.panel {border-radius: 18px; padding: 18px; box-shadow: 0 2px 4px #19372c08;}
+button {background: #edf3ef; color: #214639; min-height: 44px;}
+button.primary, nav button.active {background: #174c3b; color: white;}
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {outline: 2px solid #258566; outline-offset: 3px;}
+input, select, textarea {background: #fbfdfb; color: #182c25;}
+#refresh {font-size: 12px; color: #36594a;}
+.balance-card {background: #103e31; color: white; border-color: #103e31; padding: 21px;}
+.balance-card strong {display: block; margin: 1px 0 14px; font-size: clamp(32px, 9vw, 53px); letter-spacing: -.06em; font-variant-numeric: tabular-nums;}
+.balance-label, .balance-card small {color: #d4e7db;}
+.balance-card button {border-color: #8cb8a8; color: white; background: #245b48;}
+.balance-editor label {color: #182c25; font-size: 17px; font-weight: 700; margin-top: 0;}
+.currency-input {display: flex; align-items: center; gap: 8px; margin-bottom: 9px; font-size: 20px;}
+#casherror {color: var(--red);}
+#cashnotice:not(:empty) {margin: -3px 0 12px; color: #174c3b; font-weight: 700;}
+.home-tools {display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 15px;}
+.home-tools button {background: white; font-weight: 650;}
+.home-tools span {font-size: 19px; margin-right: 4px;}
+.next-card {border-left: 4px solid #31795b;}
+.next-card h2 {margin: 5px 0 12px; line-height: 1.2;}
+.goal-card h3 {margin-top: 4px;}
+nav {background: #ffffff; border-top: 1px solid var(--line); padding-bottom: calc(8px + env(safe-area-inset-bottom));}
+nav button {background: transparent; border-color: transparent; font-size: 13px; color: #264c3e;}
+.mini>div, .chat, .notice, .pill {background: #eaf1ec; color: #183b2d;}
+.chat.user {background: #d8ede1;}
+#toast {color: white;}
+.payment-hint {color: #8b2c27; font-weight: 650;}

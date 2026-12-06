@@ -23,3 +23,13 @@ function applyNoticeToBalance(movement, baseline) {
 }
 
 if (typeof module !== 'undefined') module.exports = {canAffectCash, defaultCashEffect, classifyCardNotice, applyNoticeToBalance};
+
+function parseConfirmedBalance(value) {
+ const text = String(value).trim().replace(/^₡\s*/, '').replace(/\s/g, '');
+ if (/^\d+(?:[.,]\d{1,2})?$/.test(text)) return Number(text.replace(',', '.'));
+ if (/^\d{1,3}(?:[.]\d{3})+(?:,\d{1,2})?$/.test(text)) return Number(text.replaceAll('.', '').replace(',', '.'));
+ if (/^\d{1,3}(?:,\d{3})+(?:[.]\d{1,2})?$/.test(text)) return Number(text.replaceAll(',', ''));
+ return NaN;
+}
+
+if (typeof module !== 'undefined') module.exports.parseConfirmedBalance = parseConfirmedBalance;
