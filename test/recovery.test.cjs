@@ -34,3 +34,16 @@ test('divide lo que queda hasta el próximo ingreso luego de apartar las cuotas'
  assert.equal(dailyBudget({...input,fx:null}).missing,true);
  assert.equal(dailyBudget({...input,payday:input.date}),null);
 });
+
+test('libera reservas solo con gastos configurados y pagos asociados al vencimiento', () => {
+ const {remainingReservations}=require('../recovery.js');
+ const settings={dailyEssentials:15000,essentialCategories:'Supermercado, gasolina',reserveDate:'2026-12-05',reserveIncludedIds:['anterior']};
+ const debts=[{id:'a',minimum:12000,currency:'CRC',due:'2026-12-11'}];
+ const expense={type:'expense',category:'supermercado',cashEffect:true,currency:'CRC',amount:3000,date:'2026-12-06'};
+ const pay={type:'payment',debtId:'a',appliedDue:'2026-12-11',currency:'CRC',amount:7000,date:'2026-12-06'};
+ const movements=[{...expense,id:'anterior'},{...expense,id:'nuevo'},{...expense,id:'sin evidencia',cashEffect:false},pay,{...pay,appliedDue:'2026-11-11'}];
+ const result=remainingReservations(settings,debts,movements,'2026-12-06');
+ assert.equal(result.essentials,12000);
+ assert.equal(result.debts[0].minimum,5000);
+ assert.equal(debts[0].minimum,12000);
+});
