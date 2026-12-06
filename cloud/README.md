@@ -22,3 +22,7 @@ El proceso se ejecuta en su cuenta Google cada 15 minutos, incluso con el navega
 - Con un aviso real admitido y recibido después de habilitar la importación automática, compruebe que aparece una sola vez en la hoja. Reabra la PWA, autorice la lectura y compruebe que aparece una sola vez como salida pendiente. Compruebe que el saldo base y el capital de las deudas conservan sus valores.
 - Vuelva a consultar, expire o revoque el token del navegador y autorice otra vez. Compruebe que la hoja sigue recibiendo avisos aunque la PWA requiera autorización. Detenga el activador y revise el estado DETENIDA. Para reanudar, ejecute instalarLibertad.
 - Los documentos figuran con estado pendiente de extracción. Puede conciliar avisos desde un CSV normalizado en Movimientos. La extracción de PDF, la validación de formatos nativos de otros bancos y la edición compartida siguen pendientes.
+
+## Actualizar la lectura de BAC
+
+En el proyecto de Apps Script ya vinculado a la hoja privada, reemplazá `Code.gs` con la versión actual y guardá. Los activadores instalados usan el código guardado. La actualización conserva las pestañas y el cursor.
