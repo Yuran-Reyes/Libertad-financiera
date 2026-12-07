@@ -12,7 +12,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import androidx.core.content.FileProvider;
-import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -20,7 +19,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -37,7 +35,7 @@ final class ApkUpdates {
     private static final int MAX_METADATA = 512 * 1024;
     private static final int MAX_APK = 32 * 1024 * 1024;
     private static final long CHECK_INTERVAL = 6 * 60 * 60 * 1000L;
-    private static final String RELEASES = "https://api.github.com/repos/" + UpdateRelease.REPOSITORY + "/releases?per_page=15";
+    private static final String RELEASES = UpdateRelease.CHANNEL + "android-update.json";
     private final Activity activity;
     private final Display display;
     private final SharedPreferences preferences;
@@ -150,25 +148,11 @@ final class ApkUpdates {
             try (InputStream stream = connection.getInputStream()) {
                 transfer(stream, contents, MAX_METADATA, null);
             }
-            JSONArray entries = new JSONArray(contents.toString(StandardCharsets.UTF_8.name()));
-            String newest = installedVersion();
-            UpdateRelease candidate = null;
-            for (int i = 0; i < entries.length(); i++) {
-                JSONObject entry = entries.getJSONObject(i);
-                if (entry.optBoolean("draft") || entry.optBoolean("prerelease")) continue;
-                JSONArray assets = entry.optJSONArray("assets");
-                if (assets == null) continue;
-                for (int j = 0; j < assets.length(); j++) {
-                    JSONObject asset = assets.getJSONObject(j);
-                    UpdateRelease release = UpdateRelease.fromAsset(entry.optString("tag_name"), asset.optString("name"),
-                        asset.optString("digest"), asset.optString("browser_download_url"));
-                    if (release != null && UpdateRelease.isNewer(release.version, newest)) {
-                        candidate = release;
-                        newest = release.version;
-                    }
-                }
-            }
-            return candidate;
+            JSONObject entry = new JSONObject(contents.toString(StandardCharsets.UTF_8.name()));
+            UpdateRelease release = UpdateRelease.fromAsset(entry.optString("tag"), entry.optString("name"),
+                entry.optString("digest"), entry.optString("url"));
+            if (release == null) throw new IOException("Invalid update metadata");
+            return UpdateRelease.isNewer(release.version, installedVersion()) ? release : null;
         } finally {
             connection.disconnect();
         }
@@ -182,14 +166,6 @@ final class ApkUpdates {
         try {
             connection = open(release.url);
             int status = connection.getResponseCode();
-            if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-                String redirect = connection.getHeaderField("Location");
-                connection.disconnect();
-                if (redirect == null || !UpdateRelease.trustedAssetRedirect(URI.create(redirect)))
-                    throw new IOException("Unexpected download origin");
-                connection = open(redirect);
-                status = connection.getResponseCode();
-            }
             if (status != 200) throw new IOException("Download unavailable");
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             try (InputStream stream = connection.getInputStream(); FileOutputStream out = new FileOutputStream(partial)) {

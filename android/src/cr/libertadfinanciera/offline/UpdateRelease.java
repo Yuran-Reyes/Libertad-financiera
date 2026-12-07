@@ -1,11 +1,11 @@
 package cr.libertadfinanciera.offline;
 
-import java.net.URI;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class UpdateRelease {
     static final String REPOSITORY = "Yuran-Reyes/Libertad-financiera";
+    static final String CHANNEL = "https://raw.githubusercontent.com/" + REPOSITORY + "/apk-distribucion/";
     static final String ASSET = "Libertad-Financiera.apk";
     private static final Pattern VERSION = Pattern.compile("(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})");
     final String version;
@@ -31,15 +31,9 @@ final class UpdateRelease {
 
     static UpdateRelease fromAsset(String tag, String name, String digest, String url) {
         if (!tag.startsWith("android-v") || !VERSION.matcher(tag.substring(9)).matches() || !ASSET.equals(name)) return null;
-        String canonical = "https://github.com/" + REPOSITORY + "/releases/download/" + tag + "/" + ASSET;
+        String canonical = CHANNEL + tag + "/" + ASSET;
         if (!canonical.equals(url) || !digest.matches("sha256:[0-9a-f]{64}")) return null;
         return new UpdateRelease(tag.substring(9), digest.substring(7), url);
     }
 
-    static boolean trustedAssetRedirect(URI location) {
-        String host = location.getHost();
-        return "https".equals(location.getScheme()) && location.getUserInfo() == null &&
-            location.getFragment() == null && (location.getPort() == -1 || location.getPort() == 443) &&
-            ("release-assets.githubusercontent.com".equals(host) || "objects.githubusercontent.com".equals(host));
-    }
 }
