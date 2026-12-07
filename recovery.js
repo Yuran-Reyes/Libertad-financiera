@@ -94,3 +94,27 @@ function debtExitPlan({monthly, debts, afterReservations, commitments, dailyBudg
 }
 
 if (typeof module !== 'undefined') Object.assign(module.exports,{spendingReview,debtExitPlan});
+
+function restoreMissingPlan(current, backup) {
+ const settings={...current.settings};
+ for(const field of ['income','living','buffer','fx','payday','dailyEssentials','essentialCategories']){
+  if((settings[field]==null||settings[field]==='')&&backup.settings[field]!=null)settings[field]=backup.settings[field];
+ }
+ const debts=[...current.debts];
+ const normalize=value=>String(value??'').trim().toLocaleLowerCase('es-CR');
+ for(const debt of backup.debts){
+  const existing=debts.findIndex(item=>item.currency===debt.currency&&(
+   (debt.id&&item.id===debt.id)||(normalize(item.name)===normalize(debt.name)&&normalize(item.bank)===normalize(debt.bank))));
+  if(existing===-1){
+   debts.push(debt);
+  }else{
+   const target={...debts[existing]};
+   for(const field of ['balance','minimum','apr','asof','due']){
+    if((target[field]==null||target[field]==='')&&debt[field]!=null)target[field]=debt[field];
+   }
+   debts[existing]=target;
+  }
+ }
+ return {...current,settings,debts};
+}
+if (typeof module !== 'undefined') module.exports.restoreMissingPlan = restoreMissingPlan;

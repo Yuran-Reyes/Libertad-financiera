@@ -35,3 +35,7 @@ La versión 1.1.3 comprueba periódicamente las publicaciones al abrir la app. *
 Para publicar una compilación destinada al actualizador, colocá la APK firmada en la rama `apk-distribucion` bajo `android-vX.Y.Z/Libertad-Financiera.apk` y actualizá `android-update.json` en el mismo commit. El manifiesto incluye las claves `tag`, `name`, `digest` con prefijo `sha256:` y `url`. Conservá la firma e incrementá `versionCode`. La app comprueba el SHA-256, el paquete, la versión y el certificado instalado antes de abrir el instalador.
 
 Desde 1.1.4, el APK revisa si toca consultar Gmail cuando vuelve a primer plano y vuelve a consultar al recuperar internet. Conserva el consentimiento de Google y pide una renovación silenciosa si vence la sesión. La consulta de la hoja con el APK cerrado sigue dependiendo del activador privado instalado.
+
+Desde 1.1.5, la primera sincronización vuelve a verificar los avisos recientes de BAC para mostrar las compras autenticadas en **Gastos**. Si el aviso no demuestra que la compra fue de débito, aparece como gasto registrado pero no se resta automáticamente del disponible. Los SINPE y los avisos sin clasificación segura se mantienen separados.
+
+Con un respaldo anterior, **Ajustes → Recuperar datos del plan** completa datos faltantes del presupuesto y de las deudas conservando el saldo y los movimientos guardados en el APK. El historial anterior permanece en el respaldo.

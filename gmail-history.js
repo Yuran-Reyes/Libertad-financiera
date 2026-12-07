@@ -16,3 +16,14 @@ function gmailHistoricalNotice(notice) {
 }
 
 if(typeof module!=='undefined')module.exports={gmailHistoryStart,gmailCostaRicaAfter,gmailHistoricalNotice};
+
+function classifyBacPurchase(notice, original) {
+ const verified=notice.authenticated===true && notice.bankPurchase===true && Boolean(notice.sourceMessage);
+ if(!verified)return null;
+ if(original&&(original.type!=='pendingout'||original.id!==notice.id||original.sourceMessage!==notice.sourceMessage||
+  original.date!==notice.date||original.currency!==notice.currency||original.amount!==notice.amount))return null;
+ const movement=original||notice;
+ return {...movement,type:notice.type==='credit'?'credit':'expense',bankPurchase:true,cashEffect:original?.cashEffect===true};
+}
+
+if(typeof module!=='undefined')module.exports.classifyBacPurchase=classifyBacPurchase;

@@ -72,3 +72,15 @@ test('resume movimientos por moneda y señala compras pequeñas repetidas', () =
  assert.equal(r.totals.USD.expense,5);
  assert.deepEqual(r.repeated,[{label:'Cafetería',currency:'CRC',count:2,total:3000}]);
 });
+
+test('reutiliza el plan del respaldo sin reemplazar el saldo ni los movimientos',()=>{
+ const {restoreMissingPlan}=require('../recovery.js');
+ const current={settings:{income:null,living:100},tx:[{id:'local'}],debts:[],emergency:{reportedAvailable:45}};
+ const backup={settings:{income:250,living:80},tx:[{id:'old'}],debts:[{id:'loan',name:'Préstamo',currency:'CRC',minimum:20}],emergency:{reportedAvailable:100}};
+ const result=restoreMissingPlan(current,backup);
+ assert.equal(result.settings.income,250);
+ assert.equal(result.settings.living,100);
+ assert.equal(result.debts[0].id,'loan');
+ assert.equal(result.tx,current.tx);
+ assert.equal(result.emergency,current.emergency);
+});
