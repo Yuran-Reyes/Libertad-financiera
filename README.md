@@ -44,3 +44,9 @@ En **Inicio → Corregir saldo**, escribí el saldo real disponible y tocá **Gu
 Con Gmail autorizado, la PWA busca adjuntos recientes y muestra la fecha de corte, el vencimiento y los pagos del estado de tarjeta BAC en **Mi plan**. El PDF se lee en el dispositivo. Los montos del corte no modifican automáticamente los saldos de las deudas ni el disponible. Los archivos incompatibles o protegidos pueden quedar sin resumen. Esta lectura requiere que la PWA consulte Gmail con autorización vigente.
 
 Si el saldo base tiene más de dos días, Inicio pide verificarlo antes de calcular cuánto gastar por día. El plan también retiene la sugerencia de abono extra hasta contar con una base reciente.
+
+## Tablero y Android sin conexión
+
+Inicio muestra el saldo, los gastos e ingresos del mes y un listado individual de cuotas vencidas, próximas y sin fecha. En Movimientos podés combinar el tipo, la búsqueda y el mes seleccionado en el tablero. Las compras a crédito aparecen en Gastos y los avisos ambiguos en Por revisar.
+
+La versión web consulta lo guardado sin internet después de cargar la app al menos una vez. La [edición APK](android/README.md) incluye las pantallas en el teléfono y permite importar un respaldo de la versión web para consultar esos datos desde el primer arranque sin conexión.

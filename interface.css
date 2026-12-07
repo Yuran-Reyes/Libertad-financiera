@@ -42,3 +42,29 @@ nav button {background: transparent; border-color: transparent; font-size: 13px;
 .daily-card {background: #eef6ee; border-color: #c7ddcf;}
 .daily-card details {border-top: 1px solid #c7ddcf; margin-top: 10px;}
 .daily-amount {color: #174c3b; font-size: clamp(26px,7vw,38px); letter-spacing: -.04em;}
+
+.dashboard-heading {display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:3px 0 14px}
+.dashboard-heading h2 {margin:0;font-size:clamp(23px,5vw,31px);letter-spacing:-.035em}
+.activity-card h2 {margin:0}
+.activity-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:13px}
+.activity-grid button {display:grid;gap:2px;text-align:left;padding:12px;min-width:0;background:#f1f6f1}
+.activity-grid button strong {overflow-wrap:anywhere;font-size:clamp(15px,3.5vw,21px)}
+.activity-grid button span {color:var(--muted);font-size:13px}
+.alert-group {padding-top:14px;border-top:1px solid var(--line);margin-top:14px}
+.alert-group h3 {display:flex;align-items:center;gap:7px;margin-bottom:9px}
+.alert-group h3 span {color:var(--muted);background:#edf3ef;border-radius:999px;padding:1px 8px;font-size:12px}
+.alert-group ul {list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.alert-payment {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:11px;background:#f3f7f3;border-left:3px solid #569675;border-radius:8px;overflow-wrap:anywhere}
+.alert-payment.overdue {background:#fff2ed;border-color:#a64431}
+.alert-payment.undated {background:#f5f3ef;border-color:#998167}
+.alert-payment small {display:block;margin-top:3px}
+.alert-payment>div:last-child {text-align:right}
+.alert-payment button {display:block;margin:4px 0 0 auto;padding:4px 7px;font-size:12px}
+.movement-panel #search {max-width:100%;width:min(100%,240px)}
+.movement-filters {display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.movement-filters button {font-size:13px;padding:6px 10px}
+.movement-filters button[aria-pressed="true"] {background:#174c3b;color:#fff}
+.movement-period {display:flex;align-items:center;gap:8px}
+.movement-period select {width:auto}
+#reviewcount {color:var(--muted);font-size:13px;margin:8px 0}
+.transaction-row strong {white-space:nowrap}
