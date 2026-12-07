@@ -652,7 +652,7 @@ function gmailAuthorize(){if(window.LibertadAndroid){
  window.LibertadAndroid.connectGoogle(true,Boolean(cloudId));
  return;
  }const client=$('gmailclient').value.trim();if(!/^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$/.test(client))return gmailStatus('Ingrese un ID OAuth válido.');if(!globalThis.google?.accounts?.oauth2){gmailStatus('Cargando autorización de Google… pulse Autorizar nuevamente cuando esté lista.');const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;script.onload=()=>gmailStatus('Autorización preparada. Pulse Autorizar Gmail.');script.onerror=()=>gmailStatus('No se pudo cargar Google.');document.head.append(script);return}try{localStorage.setItem(gmailConfigKey,client)}catch{}gmailClient=google.accounts.oauth2.initTokenClient({client_id:client,scope:cloudId?gmailScope+' '+sheetScope:gmailScope,callback:r=>{if(r.error){gmailStatus('Google no autorizó el acceso: '+r.error);return}if(!google.accounts.oauth2.hasGrantedAllScopes(r,gmailScope)){gmailStatus('No se concedió el permiso de lectura.');return}cloudGranted=!!cloudId&&google.accounts.oauth2.hasGrantedAllScopes(r,sheetScope);gmailToken=r.access_token;gmailExpiry=Date.now()+Math.max(0,Number(r.expires_in)-30)*1000;gmailControls();gmailSync();if(gmailTimer)clearInterval(gmailTimer);gmailTimer=setInterval(()=>{if(gmailToken&&Date.now()<gmailExpiry&&!document.hidden)gmailSync();else if(Date.now()>=gmailExpiry){gmailToken='';gmailControls();gmailStatus('Autorización temporal vencida. Vuelva a conectar Gmail.');clearInterval(gmailTimer)}},gmailInterval)},error_callback:()=>gmailStatus('No se completó la autorización de Google.')});gmailClient.requestAccessToken({prompt:''})}
-let nativeSessionGeneration=0;
+let nativeSessionGeneration=0,nativeLastAuthAttempt=0;
 window.nativeGoogleReady=async sheet=>{
  if(!window.LibertadAndroid)return;
  const generation=++nativeSessionGeneration;
@@ -676,11 +676,7 @@ window.nativeGoogleReady=async sheet=>{
   cloudGranted=Boolean(cloudId)&&sheet===true;
   gmailControls();
   if(gmailTimer)clearInterval(gmailTimer);
-  gmailTimer=setInterval(()=>{
-   if(document.hidden||!navigator.onLine)return;
-   if(gmailToken&&Date.now()<gmailExpiry)gmailSync();
-   else window.LibertadAndroid.connectGoogle(false,Boolean(cloudId));
-  },gmailInterval);
+  gmailTimer=setInterval(()=>window.nativeResumeSync(),gmailInterval);
   await gmailSync();
  }catch(error){
   if(generation===nativeSessionGeneration)window.nativeGoogleError(error.message);
@@ -701,9 +697,28 @@ $('native-sync').onclick=()=>{
  $('gmailpanel').open=true;
  gmailAuthorize();
 };
-window.addEventListener('online',()=>{
- if(window.LibertadAndroid&&gmailToken)gmailSync();
+window.nativeResumeSync=(reconnected=false)=>{
+ if(!window.LibertadAndroid||!navigator.onLine||document.hidden||gmailBusy||
+  !window.LibertadAndroid.googleSyncEnabled?.())return;
+ const now=Date.now();
+ if(gmailToken&&now<gmailExpiry){
+  if(reconnected||now-gmailLastScan>=gmailInterval)return gmailSync();
+ }else if(now-nativeLastAuthAttempt>=60000){
+  nativeLastAuthAttempt=now;
+  window.LibertadAndroid.connectGoogle(false,Boolean(cloudId));
+ }
+};
+window.addEventListener('offline',()=>{
+ if(window.LibertadAndroid)gmailStatus('Sin internet. Tus datos guardados siguen disponibles.');
 });
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&gmailToken&&Date.now()<gmailExpiry&&Date.now()-gmailLastScan>=gmailInterval)gmailSync();else if(!document.hidden&&gmailToken&&Date.now()>=gmailExpiry){gmailToken='';gmailControls();gmailStatus('Autorización vencida. Vuelva a conectar Gmail.')}});$('gmailconnect').onclick=gmailAuthorize;$('gmailscan').onclick=gmailSync;$('gmaildisconnect').onclick=()=>{if(window.LibertadAndroid){nativeSessionGeneration++;window.LibertadAndroid.disconnectGoogle()}const t=gmailToken;gmailToken='';gmailExpiry=0;cloudGranted=false;if(gmailTimer)clearInterval(gmailTimer);gmailRows=[];gmailDocs=[];gmailRender();gmailControls();gmailStatus('Desconectado. Puede revocar permisos desde su cuenta Google.');if(t&&globalThis.google?.accounts?.oauth2)google.accounts.oauth2.revoke(t,()=>{})};
+window.addEventListener('online',()=>window.nativeResumeSync(true));
+document.addEventListener('visibilitychange',()=>{
+ if(window.LibertadAndroid){window.nativeResumeSync();return}
+ if(!document.hidden&&gmailToken&&Date.now()<gmailExpiry&&Date.now()-gmailLastScan>=gmailInterval)gmailSync();
+ else if(!document.hidden&&gmailToken&&Date.now()>=gmailExpiry){
+  gmailToken='';gmailControls();gmailStatus('Autorización vencida. Vuelva a conectar Gmail.');
+ }
+});
+$('gmailconnect').onclick=gmailAuthorize;$('gmailscan').onclick=gmailSync;$('gmaildisconnect').onclick=()=>{if(window.LibertadAndroid){nativeSessionGeneration++;window.LibertadAndroid.disconnectGoogle()}const t=gmailToken;gmailToken='';gmailExpiry=0;cloudGranted=false;if(gmailTimer)clearInterval(gmailTimer);gmailRows=[];gmailDocs=[];gmailRender();gmailControls();gmailStatus('Desconectado. Puede revocar permisos desde su cuenta Google.');if(t&&globalThis.google?.accounts?.oauth2)google.accounts.oauth2.revoke(t,()=>{})};
 
 </script></body></html>

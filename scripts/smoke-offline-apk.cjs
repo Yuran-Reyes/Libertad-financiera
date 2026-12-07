@@ -10,6 +10,7 @@ const path = require('node:path');
  try {
   const page = await browser.newPage({...devices['Pixel 7']});
   const errors = [];
+  let listCalls=0;
   let profileAddress='example@example.test';
   page.on('pageerror',error=>errors.push(error.message));
   page.on('dialog',dialog=>dialog.accept());
@@ -17,8 +18,9 @@ const path = require('node:path');
    window.LibertadAndroid={
     saveBackup:contents=>{window.savedBackup=contents},
     connectGoogle:()=>window.nativeGoogleReady(false),
-    rememberGoogle:()=>{},
-    disconnectGoogle:()=>{},
+    rememberGoogle:()=>{window.syncEnabled=true},
+    googleSyncEnabled:()=>window.syncEnabled===true,
+    disconnectGoogle:()=>{window.syncEnabled=false},
     checkForUpdate:()=>window.nativeUpdateStatus('Versión 1.1.4 disponible.','1.1.4')
    };
   });
@@ -27,6 +29,7 @@ const path = require('node:path');
    if(url.hostname!=='appassets.androidplatform.net')return route.abort();
    if(url.pathname==='/google/gmail/users/me/profile')return route.fulfill({json:{emailAddress:profileAddress}});
    if(url.pathname==='/google/gmail/users/me/messages'){
+    listCalls++;
     assert.match(url.searchParams.get('q'),/^after:\d+ /);
     return route.fulfill({json:{messages:[{id:'abc123'}]}});
    }
@@ -72,6 +75,12 @@ const path = require('node:path');
   await page.waitForFunction(()=>document.querySelector('#gmailstatus').textContent.includes('1 ya guardados o descartados'));
   assert.equal(await page.locator('#gmailclient').isVisible(),false);
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),2);
+  const beforeReconnect=listCalls;
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await page.waitForFunction(()=>document.querySelector('#native-sync').disabled===false);
+  assert.equal(listCalls,beforeReconnect+1);
+  await page.evaluate(()=>window.nativeResumeSync());
+  assert.equal(listCalls,beforeReconnect+1);
   profileAddress='different@example.test';
   await page.evaluate(()=>window.nativeGoogleReady(false));
   assert.match(await page.locator('#gmailstatus').textContent(),/misma cuenta/);

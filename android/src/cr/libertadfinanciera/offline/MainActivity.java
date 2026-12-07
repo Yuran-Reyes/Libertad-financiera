@@ -131,6 +131,11 @@ public final class MainActivity extends Activity {
         web.loadUrl(START);
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (pageReady && START.equals(web.getUrl())) web.evaluateJavascript("window.nativeResumeSync?.()", null);
+    }
+
     @Override protected void onDestroy() {
         updates.close();
         super.onDestroy();
@@ -307,6 +312,10 @@ public final class MainActivity extends Activity {
     }
 
     public final class OfflineBridge {
+        @JavascriptInterface public boolean googleSyncEnabled() {
+            return getPreferences(MODE_PRIVATE).getBoolean("syncEnabled", false);
+        }
+
         @JavascriptInterface public void checkForUpdate() {
             runOnUiThread(() -> {
                 if (START.equals(web.getUrl())) updates.check(true);
