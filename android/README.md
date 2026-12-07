@@ -27,3 +27,9 @@ La versión 1.1.1 muestra el código de Google cuando se recibe uno. El código 
 ### Historial de Gmail en el APK
 
 La búsqueda inicial abarca 45 días. Los avisos históricos BAC autenticados y sin coincidencias entran en **Por revisar** sin modificar el saldo. Después de una búsqueda completa, el APK consulta los cambios desde la última pasada con una ventana de solapamiento. **Buscar últimos 45 días** reinicia esa búsqueda. El resultado distingue correos encontrados, avisos reconocidos, registros existentes y nuevos.
+
+## Actualizar desde Android
+
+La versión 1.1.3 comprueba periódicamente las publicaciones al abrir la app. **Ajustes → Buscar actualización** comprueba en ese momento. Si hay una nueva versión, podés descargarla y confirmar la instalación en Android. Cuando el sistema lo solicite, permití que Libertad Financiera instale actualizaciones. La actualización usa el mismo paquete y conserva los datos.
+
+Para publicar una compilación destinada al actualizador, usá una publicación estable de GitHub con etiqueta `android-vX.Y.Z` y adjuntá la APK firmada con el nombre `Libertad-Financiera.apk`. Conservá la firma, incrementá `versionCode` y comprobá que GitHub muestra el SHA-256 del adjunto. La descarga verifica ese SHA-256, el paquete, la versión y el certificado instalado antes de abrir el instalador.

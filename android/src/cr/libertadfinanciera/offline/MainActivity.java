@@ -67,6 +67,7 @@ public final class MainActivity extends Activity {
         ASSETS.put("/vendor/pdfjs/pdf.worker.min.mjs", "text/javascript");
     }
     private WebView web;
+    private ApkUpdates updates;
     private ValueCallback<Uri[]> fileSelection;
     private String pendingExport;
     private volatile String googleToken;
@@ -89,6 +90,11 @@ public final class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xfff4f7f4);
         web = new WebView(this);
+        updates = new ApkUpdates(this, (message, available) -> {
+            if (pageReady && START.equals(web.getUrl())) web.evaluateJavascript(
+                "window.nativeUpdateStatus?.(" + org.json.JSONObject.quote(message) + "," +
+                org.json.JSONObject.quote(available) + ")", null);
+        });
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
@@ -125,6 +131,11 @@ public final class MainActivity extends Activity {
         web.loadUrl(START);
     }
 
+    @Override protected void onDestroy() {
+        updates.close();
+        super.onDestroy();
+    }
+
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putBoolean("waitingForGoogle", waitingForGoogle);
@@ -149,6 +160,7 @@ public final class MainActivity extends Activity {
         @Override public void onPageFinished(WebView view, String url) {
             if (!START.equals(url)) return;
             pageReady = true;
+            updates.check(false);
             if (googleToken != null || pendingGoogleError != null) {
                 dispatchGoogleState();
             } else if (getPreferences(MODE_PRIVATE).getBoolean("syncEnabled", false)) {
@@ -295,6 +307,12 @@ public final class MainActivity extends Activity {
     }
 
     public final class OfflineBridge {
+        @JavascriptInterface public void checkForUpdate() {
+            runOnUiThread(() -> {
+                if (START.equals(web.getUrl())) updates.check(true);
+            });
+        }
+
         @JavascriptInterface public void connectGoogle(boolean interactive, boolean includeSheet) {
             runOnUiThread(() -> authorize(interactive, includeSheet));
         }

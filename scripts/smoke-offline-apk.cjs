@@ -18,7 +18,8 @@ const path = require('node:path');
     saveBackup:contents=>{window.savedBackup=contents},
     connectGoogle:()=>window.nativeGoogleReady(false),
     rememberGoogle:()=>{},
-    disconnectGoogle:()=>{}
+    disconnectGoogle:()=>{},
+    checkForUpdate:()=>window.nativeUpdateStatus('Versión 1.1.4 disponible.','1.1.4')
    };
   });
   await page.route('**/*',route=>{
@@ -43,6 +44,11 @@ const path = require('node:path');
   await page.goto('https://appassets.androidplatform.net/index.html');
   await page.getByText('Tus finanzas en este teléfono',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Abrir ajustes'}).click();
+  await page.getByRole('button',{name:'Buscar actualización'}).click();
+  assert.equal(await page.locator('#native-update-status').textContent(),'Versión 1.1.4 disponible.');
+  await page.locator('nav [data-go="inicio"]').click();
+  await page.getByRole('button',{name:'Actualizar a 1.1.4'}).waitFor();
+  await page.getByRole('button',{name:'Ajustes',exact:true}).click();
   const backup={version:1,tx:[{id:'sample',date:'2026-12-07',type:'income',amount:15000,currency:'CRC',note:'Ejemplo',category:'Salario'}],debts:[],settings:{},emergency:{date:'2026-12-07',reportedAvailable:45000,pending:[]}};
   await page.locator('#backupfile').setInputFiles({name:'sample.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
   await page.getByRole('button',{name:'Restaurar respaldo',exact:true}).click();
