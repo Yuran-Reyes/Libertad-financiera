@@ -138,6 +138,23 @@ await page.getByText('Ruta para salir de deudas',{exact:true}).waitFor();
 await page.getByText('Gastos hormiga y movimientos del mes',{exact:true}).click();
 assert.match(await page.locator('#spendingreview').innerText(),/Ingresos registrados/);
 await page.locator('nav [data-go="inicio"]').click();
+await page.evaluate(()=>{
+ const now=Date.now();
+ commit({...state,debts:[
+  ...state.debts,
+  {id:'overdue-test',name:'Cuota anterior',bank:'Ejemplo',currency:'CRC',minimum:1000,balance:10000,due:costaRicaDate(now-86400000)},
+  {id:'next-test',name:'Cuota siguiente',bank:'Ejemplo',currency:'USD',minimum:10,balance:100,due:costaRicaDate(now+86400000)}
+ ]});
+});
+assert.match(await page.locator('.alert-payment.overdue').innerText(),/Cuota anterior/);
+assert.match(await page.locator('.alert-payment.next').innerText(),/Cuota siguiente/);
+await page.getByRole('button',{name:/Ingresos del mes/}).click();
+assert.match(await page.locator('#txlist').innerText(),/Ingreso/);
+assert.doesNotMatch(await page.locator('#txlist').innerText(),/Gasto/);
+await page.getByRole('button',{name:'Gastos',exact:true}).click();
+assert.match(await page.locator('#txlist').innerText(),/Gasto/);
+assert.doesNotMatch(await page.locator('#txlist').innerText(),/Ingreso/);
+await page.locator('nav [data-go="inicio"]').click();
 await page.setViewportSize({width:320,height:740});
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
 assert.equal(await page.locator('body').evaluate(body=>getComputedStyle(body).backgroundColor),'rgb(244, 247, 244)');
