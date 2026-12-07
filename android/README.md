@@ -19,3 +19,7 @@ Se necesitan Java, Gradle 8.11.1, Android SDK Platform 35 y Build Tools 35.0.0. 
 Ejecutá `android/build-apk.sh`. El script compila, firma y verifica la APK. El certificado puede inspeccionarse con `apksigner verify --print-certs`. Para repetir la prueba de interfaz, extraé `assets/web` de la APK y ejecutá `node scripts/smoke-offline-apk.cjs RUTA/assets/web` con Playwright y Chromium disponibles.
 
 Para probar qué rutas de Google admite el APK sin una cuenta real, compilá `NativeApiPaths.java` junto con `android/test/cr/libertadfinanciera/offline/NativeApiPathsTest.java` y ejecutá la clase `cr.libertadfinanciera.offline.NativeApiPathsTest`.
+
+### Si Google cierra el consentimiento
+
+La versión 1.1.1 muestra el código de Google cuando se recibe uno. El código 10 indica un problema de configuración. Verificá el cliente Android, el certificado SHA-1 de esta APK y el proyecto que habilita Gmail. Si Android devuelve la ventana cerrada sin detalles, observá el mensaje que muestra Google antes de salir. La hoja privada es opcional para conectar Gmail.

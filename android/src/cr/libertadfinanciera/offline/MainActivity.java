@@ -19,6 +19,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.FilterInputStream;
@@ -32,6 +33,8 @@ import java.util.List;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
 import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.common.GoogleApiAvailability;
+import com.google.android.gms.common.ConnectionResult;
 import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.common.api.Scope;
 import java.util.Collections;
@@ -70,9 +73,20 @@ public final class MainActivity extends Activity {
     private boolean authorizationInProgress;
     private int authorizationRequest;
     private boolean sheetPermissionRequested;
+    private boolean waitingForGoogle;
+    private boolean pageReady;
+    private boolean sheetGranted;
+    private String pendingGoogleError;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state != null) {
+            waitingForGoogle = state.getBoolean("waitingForGoogle");
+            authorizationInProgress = waitingForGoogle;
+            sheetPermissionRequested = state.getBoolean("sheetPermissionRequested");
+        }
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xfff4f7f4);
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
@@ -96,16 +110,24 @@ public final class MainActivity extends Activity {
         });
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
-            web.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
                 @Override public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
-                    Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                    view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                    Insets bars = insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                    Insets keyboard = insets.getInsets(WindowInsets.Type.ime());
+                    view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboard.bottom));
                     return WindowInsets.CONSUMED;
                 }
             });
         }
-        setContentView(web);
+        root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        setContentView(root);
         web.loadUrl(START);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("waitingForGoogle", waitingForGoogle);
+        state.putBoolean("sheetPermissionRequested", sheetPermissionRequested);
     }
 
     private final class AssetsClient extends WebViewClient {
@@ -124,7 +146,11 @@ public final class MainActivity extends Activity {
         }
 
         @Override public void onPageFinished(WebView view, String url) {
-            if (START.equals(url) && getPreferences(MODE_PRIVATE).getBoolean("syncEnabled", false)) {
+            if (!START.equals(url)) return;
+            pageReady = true;
+            if (googleToken != null || pendingGoogleError != null) {
+                dispatchGoogleState();
+            } else if (getPreferences(MODE_PRIVATE).getBoolean("syncEnabled", false)) {
                 authorize(false, getPreferences(MODE_PRIVATE).getBoolean("includeSheet", false));
             }
         }
@@ -185,6 +211,11 @@ public final class MainActivity extends Activity {
 
     private void authorize(boolean interactive, boolean includeSheet) {
         if (authorizationInProgress || !START.equals(web.getUrl())) return;
+        int availability = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this);
+        if (availability != ConnectionResult.SUCCESS) {
+            authorizationFailed("Los servicios de Google Play no están disponibles o requieren una actualización. Código " + availability + ".");
+            return;
+        }
         authorizationInProgress = true;
         sheetPermissionRequested = includeSheet;
         int request = ++authorizationRequest;
@@ -199,6 +230,7 @@ public final class MainActivity extends Activity {
                     finishAuthorization(result, includeSheet);
                 } else if (interactive && result.getPendingIntent() != null) {
                     try {
+                        waitingForGoogle = true;
                         startIntentSenderForResult(result.getPendingIntent().getIntentSender(), AUTHORIZE, null, 0, 0, 0);
                     } catch (IntentSender.SendIntentException error) {
                         authorizationFailed("No se pudo abrir la autorización de Google.");
@@ -208,12 +240,13 @@ public final class MainActivity extends Activity {
                 }
             })
             .addOnFailureListener(error -> {
-                if (request == authorizationRequest) authorizationFailed("Google no autorizó la conexión en este dispositivo.");
+                if (request == authorizationRequest) explainAuthorizationError(error);
             });
     }
 
     private void finishAuthorization(AuthorizationResult result, boolean includeSheet) {
         authorizationInProgress = false;
+        waitingForGoogle = false;
         authorizationRequest++;
         if (result.getAccessToken() == null || !result.getGrantedScopes().contains(GMAIL_SCOPE)) {
             authorizationFailed("Falta el permiso de lectura de Gmail.");
@@ -221,15 +254,38 @@ public final class MainActivity extends Activity {
         }
         googleToken = result.getAccessToken();
         tokenDeadline = SystemClock.elapsedRealtime() + TOKEN_LIFETIME_MS;
-        boolean sheet = includeSheet && result.getGrantedScopes().contains(SHEETS_SCOPE);
-        web.evaluateJavascript("window.nativeGoogleReady?.(" + sheet + ")", null);
+        sheetGranted = includeSheet && result.getGrantedScopes().contains(SHEETS_SCOPE);
+        pendingGoogleError = null;
+        dispatchGoogleState();
+    }
+
+    private void explainAuthorizationError(Exception error) {
+        if (error instanceof ApiException) {
+            int status = ((ApiException) error).getStatusCode();
+            authorizationFailed(GoogleAuthorizationIssue.explain(status) + " Código de Google: " + status + ".");
+        } else {
+            authorizationFailed("Google no pudo iniciar la conexión. Volvé a intentar.");
+        }
     }
 
     private void authorizationFailed(String message) {
         authorizationInProgress = false;
+        waitingForGoogle = false;
         googleToken = null;
         tokenDeadline = 0;
-        web.evaluateJavascript("window.nativeGoogleError?.(" + org.json.JSONObject.quote(message) + ")", null);
+        pendingGoogleError = message;
+        dispatchGoogleState();
+    }
+
+    private void dispatchGoogleState() {
+        if (!pageReady || !START.equals(web.getUrl())) return;
+        if (pendingGoogleError != null) {
+            String message = pendingGoogleError;
+            pendingGoogleError = null;
+            web.evaluateJavascript("window.nativeGoogleError?.(" + org.json.JSONObject.quote(message) + ")", null);
+        } else if (googleToken != null) {
+            web.evaluateJavascript("window.nativeGoogleReady?.(" + sheetGranted + ")", null);
+        }
     }
 
     private WebResourceResponse blocked() {
@@ -253,8 +309,11 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 authorizationRequest++;
                 authorizationInProgress = false;
+                waitingForGoogle = false;
                 googleToken = null;
                 tokenDeadline = 0;
+                sheetGranted = false;
+                pendingGoogleError = null;
                 getPreferences(MODE_PRIVATE).edit().remove("syncEnabled").remove("includeSheet").apply();
             });
         }
@@ -283,15 +342,20 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == AUTHORIZE) {
-            if (!authorizationInProgress) return;
-            if (result != RESULT_OK || data == null) {
-                authorizationFailed("La autorización fue cancelada.");
+            if (!waitingForGoogle) return;
+            if (data == null) {
+                authorizationFailed("Google cerró la ventana sin devolver un resultado. Si mostró un aviso, revisalo antes de cerrar y volvé a conectar.");
                 return;
             }
             try {
-                finishAuthorization(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data), sheetPermissionRequested);
+                AuthorizationResult authorization = Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data);
+                if (result == RESULT_OK) {
+                    finishAuthorization(authorization, sheetPermissionRequested);
+                } else {
+                    authorizationFailed("La ventana se cerró sin confirmar el acceso. Volvé a conectar y aceptá el permiso de lectura.");
+                }
             } catch (ApiException error) {
-                authorizationFailed("Google no completó la autorización.");
+                explainAuthorizationError(error);
             }
             return;
         }

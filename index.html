@@ -465,6 +465,10 @@ if(window.LibertadAndroid){
  $('gmailpanel').querySelector('p').textContent='Conectá Google para leer avisos y estados de cuenta de BAC. Los movimientos guardados quedan disponibles sin internet.';
  $('gmailpanel').querySelector('details:last-child').hidden=true;
  $('gmailconnect').textContent='Conectar Google';
+ const cloudPanel=$('cloudsheet').closest('details');
+ cloudPanel.querySelector('summary').textContent='Hoja privada opcional · avisos con la app cerrada';
+ cloudPanel.querySelector('p').textContent='Conectá tu hoja privada existente si querés recuperar lo que Apps Script recoge con la app cerrada. Gmail puede conectarse sin una hoja.';
+ $('cloudstatus').textContent='Hoja privada sin vincular en este teléfono.';
  $('native-sync').hidden=false;
  $('native-sync-status').hidden=false;
  $('refresh').hidden=true;
@@ -478,7 +482,7 @@ $('month').value=today().slice(0,7);clearTx();clearDebt();loadForms();render();g
 
 /* Gmail: browser-only, read-only; token held in memory, not in backups. */
 let gmailToken='',gmailExpiry=0,gmailTimer=null,gmailBusy=false,gmailRows=[],gmailDocs=[],gmailClient=null;
-const gmailScope='https://www.googleapis.com/auth/gmail.readonly',sheetScope='https://www.googleapis.com/auth/spreadsheets.readonly',cloudKey=key+'-private-sheet';let cloudId='',cloudGranted=false;function sheetId(v){const m=String(v||'').trim().match(/^(?:https:\/\/docs\.google\.com\/spreadsheets\/d\/)?([A-Za-z0-9_-]{20,150})(?:\/.*)?$/);return m?m[1]:''}try{cloudId=sheetId(localStorage.getItem(cloudKey));$('cloudsheet').value=cloudId}catch{}$('cloudsave').onclick=()=>{const v=$('cloudsheet').value.trim(),id=sheetId(v);if(v&&!id)return toast('Enlace o ID de hoja no válido');cloudId=id;try{localStorage.setItem(cloudKey,id)}catch{}cloudGranted=false;$('cloudstatus').textContent=id?'Hoja configurada. Vuelva a Autorizar Gmail para conceder lectura de Sheets.':'Sin hoja configurada.'};
+const gmailScope='https://www.googleapis.com/auth/gmail.readonly',sheetScope='https://www.googleapis.com/auth/spreadsheets.readonly',cloudKey=key+'-private-sheet';let cloudId='',cloudGranted=false;function sheetId(v){const m=String(v||'').trim().match(/^(?:https:\/\/docs\.google\.com\/spreadsheets\/d\/)?([A-Za-z0-9_-]{20,150})(?:\/.*)?$/);return m?m[1]:''}try{cloudId=sheetId(localStorage.getItem(cloudKey));$('cloudsheet').value=cloudId;if(window.LibertadAndroid&&cloudId)$('cloudstatus').textContent='Hoja vinculada. Falta comprobar el acceso.'}catch{}$('cloudsave').onclick=()=>{const v=$('cloudsheet').value.trim(),id=sheetId(v);if(v&&!id)return toast('Enlace o ID de hoja no válido');cloudId=id;try{localStorage.setItem(cloudKey,id)}catch{}cloudGranted=false;$('cloudstatus').textContent=id?'Hoja configurada. Vuelva a Autorizar Gmail para conceder lectura de Sheets.':'Sin hoja configurada.'};
 const gmailConfigKey=key+'-gmail-client',gmailAutoKey=key+'-gmail-auto',gmailStartKey=key+'-gmail-start';let gmailLastScan=0;const gmailInterval=300000;
 try{$('gmailclient').value=localStorage.getItem(gmailConfigKey)||'';$('gmailauto').checked=localStorage.getItem(gmailAutoKey)!=='off';$('gmailstart').value=localStorage.getItem(gmailStartKey)||state.emergency.date||today()}catch{$('gmailstart').value=state.emergency.date||today()}$('gmailstart').onchange=()=>{try{localStorage.setItem(gmailStartKey,$('gmailstart').value)}catch{}};$('gmailauto').onchange=()=>{try{localStorage.setItem(gmailAutoKey,$('gmailauto').checked?'on':'off')}catch{}};
 function gmailStatus(t){
