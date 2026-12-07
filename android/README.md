@@ -23,3 +23,7 @@ Para probar qué rutas de Google admite el APK sin una cuenta real, compilá `Na
 ### Si Google cierra el consentimiento
 
 La versión 1.1.1 muestra el código de Google cuando se recibe uno. El código 10 indica un problema de configuración. Verificá el cliente Android, el certificado SHA-1 de esta APK y el proyecto que habilita Gmail. Si Android devuelve la ventana cerrada sin detalles, observá el mensaje que muestra Google antes de salir. La hoja privada es opcional para conectar Gmail.
+
+### Historial de Gmail en el APK
+
+La búsqueda inicial abarca 45 días. Los avisos históricos BAC autenticados y sin coincidencias entran en **Por revisar** sin modificar el saldo. Después de una búsqueda completa, el APK consulta los cambios desde la última pasada con una ventana de solapamiento. **Buscar últimos 45 días** reinicia esa búsqueda. El resultado distingue correos encontrados, avisos reconocidos, registros existentes y nuevos.

@@ -57,6 +57,7 @@ public final class MainActivity extends Activity {
         ASSETS.put("/interface.css", "text/css");
         ASSETS.put("/balance.js", "text/javascript");
         ASSETS.put("/dashboard.js", "text/javascript");
+        ASSETS.put("/gmail-history.js", "text/javascript");
         ASSETS.put("/recovery.js", "text/javascript");
         ASSETS.put("/statements.js", "text/javascript");
         ASSETS.put("/bac-statement.js", "text/javascript");

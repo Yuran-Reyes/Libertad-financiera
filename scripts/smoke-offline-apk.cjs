@@ -25,7 +25,17 @@ const path = require('node:path');
    const url=new URL(route.request().url());
    if(url.hostname!=='appassets.androidplatform.net')return route.abort();
    if(url.pathname==='/google/gmail/users/me/profile')return route.fulfill({json:{emailAddress:profileAddress}});
-   if(url.pathname==='/google/gmail/users/me/messages')return route.fulfill({json:{messages:[]}});
+   if(url.pathname==='/google/gmail/users/me/messages'){
+    assert.match(url.searchParams.get('q'),/^after:\d+ /);
+    return route.fulfill({json:{messages:[{id:'abc123'}]}});
+   }
+   if(url.pathname==='/google/gmail/users/me/messages/abc123')return route.fulfill({json:{
+    id:'abc123',internalDate:String(Date.now()-86400000),payload:{
+     mimeType:'text/plain',
+     headers:[{name:'Subject',value:'Notificación de transacción'},{name:'From',value:'avisos@baccredomatic.cr'},{name:'Authentication-Results',value:'mx.google.com; dmarc=pass header.from=baccredomatic.cr'}],
+     body:{data:Buffer.from('Comercio: Ejemplo histórico\nReferencia: 7777\nTipo de Transacción: COMPRA\nMonto: CRC 1,250.00').toString('base64url')}
+    }
+   }});
    const file=path.join(assets,url.pathname.slice(1));
    if(!fs.existsSync(file))return route.abort();
    return route.fulfill({path:file});
@@ -45,14 +55,21 @@ const path = require('node:path');
   await page.getByRole('button',{name:'Ajustes',exact:true}).click();
   await page.getByRole('button',{name:'Exportar respaldo',exact:true}).click();
   assert.equal(await page.evaluate(()=>JSON.parse(window.savedBackup).emergency.reportedAvailable),45000);
-  await page.getByRole('button',{name:'Sincronizar',exact:true}).click();
+  await page.locator('#native-sync').click();
   await page.waitForFunction(()=>document.querySelector('#gmailstatus').textContent.includes('Última consulta'));
+  assert.match(await page.locator('#gmailstatus').textContent(),/1 correo encontrado.*1 nuevo guardado/);
+  const history=await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')));
+  assert.equal(history.tx[1].type,'pendingout');
+  assert.equal(history.tx[1].cashEffect,false);
+  assert.equal(history.emergency.reportedAvailable,45000);
+  await page.locator('#native-sync').click();
+  await page.waitForFunction(()=>document.querySelector('#gmailstatus').textContent.includes('1 ya guardados o descartados'));
   assert.equal(await page.locator('#gmailclient').isVisible(),false);
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),1);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),2);
   profileAddress='different@example.test';
   await page.evaluate(()=>window.nativeGoogleReady(false));
   assert.match(await page.locator('#gmailstatus').textContent(),/misma cuenta/);
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),1);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),2);
   assert.deepEqual(errors,[]);
   console.log('Activos del APK: primer inicio sin acceso externo, importación, recarga, consulta, exportación y autorización de Google simuladas.');
  } finally {
