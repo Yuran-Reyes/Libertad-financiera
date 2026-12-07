@@ -1,11 +1,21 @@
-# Android sin conexión
+# Libertad Financiera para Android
 
-El APK incluye el tablero, el historial y el plan en el teléfono y está dirigido a Android 8.0 o posterior. Se puede abrir aunque nunca haya tenido una conexión. Guarda datos en el almacenamiento de la aplicación y su manifiesto carece del permiso de internet.
+Versión para Android 8 o posterior. El paquete incluye el tablero, los movimientos, el plan y la consulta sin internet. Los datos guardados en la edición 1.0 permanecen en su sitio al instalar la 1.1 si ambas APK tienen la misma firma. En una primera instalación, **Ajustes → Restaurar respaldo** permite abrir el JSON exportado de la versión anterior.
 
-Para trasladar los datos ya guardados, abrí **Ajustes → Exportar respaldo** en la versión web. En el APK seleccioná **Ajustes → Restaurar respaldo** y elegí ese archivo JSON. Mantené el archivo en una carpeta privada. Restaurar reemplaza los datos de esa copia. La web y el APK guardan copias independientes. La consulta a Gmail y la recepción de avisos siguen en la web con internet.
+## Conectar Google desde el APK
 
-## Compilación reproducible
+El botón **Sincronizar** del APK abre el consentimiento oficial de Google Play. La app solicita lectura de Gmail y, cuando configuraste una hoja, lectura de Google Sheets. La cuenta de Google debe ser la misma a lo largo de las sincronizaciones para mantener separados los datos. El acceso queda en memoria del proceso nativo y la app vuelve a solicitarlo en segundo plano durante el uso, cuando Google lo permite. Al quedar sin internet se siguen mostrando los datos guardados. Un teléfono sin servicios de Google Play puede usar el modo local.
 
-Se necesitan Android SDK Platform 35, Build Tools 35.0.0, Java y zip. Con una instalación de Java sin javac, se admite Eclipse ECJ 3.38.0 mediante `LF_ANDROID_ECJ`. Indicá las rutas mediante `LF_ANDROID_PLATFORM`, `LF_ANDROID_BUILD_TOOLS`, `LF_ANDROID_KEYSTORE` y `LF_ANDROID_OUTPUT`. Proporcioná la contraseña mediante la variable de entorno `LF_ANDROID_SIGNING_PASSWORD`. Usá un almacén privado con alias `libertad` y conservá su clave para firmar las futuras actualizaciones.
+### Configuración única del proyecto de Google
 
-Ejecutá `android/build-apk.sh`. El script empaqueta solo los archivos de interfaz, alinea la aplicación y verifica su firma.
+En el proyecto de Google Cloud destinado a Libertad Financiera, habilitá Gmail API y, si usás la hoja privada, Google Sheets API. Creá un cliente OAuth de tipo **Android** para el paquete `cr.libertadfinanciera.offline` y el SHA-1 del certificado que firma la APK. Si la publicación de OAuth está en pruebas, agregá al propietario como usuario de prueba. El APK no incluye una clave OAuth ni acepta contraseñas. Los permisos de Gmail están sujetos a las reglas de verificación y publicación de Google.
+
+La recopilación programada de la hoja sigue en el Apps Script privado ya instalado. La APK consulta esa hoja si está configurada. Gmail y el procesamiento de PDF del dispositivo requieren conectividad y autorización vigente. La conexión lee avisos y determinados estados de tarjeta, no obtiene el saldo en tiempo real directamente de BAC.
+
+## Compilar y firmar
+
+Se necesitan Java, Gradle 8.11.1, Android SDK Platform 35 y Build Tools 35.0.0. Configurá `ANDROID_HOME`, `LF_ANDROID_BUILD_TOOLS`, `LF_ANDROID_KEYSTORE` y `LF_ANDROID_OUTPUT`. Proporcioná `LF_ANDROID_SIGNING_PASSWORD` como variable de entorno. El almacén privado usa el alias `libertad`. Conservá la misma clave para instalar actualizaciones sobre la versión anterior.
+
+Ejecutá `android/build-apk.sh`. El script compila, firma y verifica la APK. El certificado puede inspeccionarse con `apksigner verify --print-certs`. Para repetir la prueba de interfaz, extraé `assets/web` de la APK y ejecutá `node scripts/smoke-offline-apk.cjs RUTA/assets/web` con Playwright y Chromium disponibles.
+
+Para probar qué rutas de Google admite el APK sin una cuenta real, compilá `NativeApiPaths.java` junto con `android/test/cr/libertadfinanciera/offline/NativeApiPathsTest.java` y ejecutá la clase `cr.libertadfinanciera.offline.NativeApiPathsTest`.

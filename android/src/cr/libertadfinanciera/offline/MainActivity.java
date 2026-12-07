@@ -2,11 +2,13 @@ package cr.libertadfinanciera.offline;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.ActivityNotFoundException;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.WindowInsets;
 import android.view.View;
 import android.webkit.JavascriptInterface;
@@ -19,8 +21,19 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.FilterInputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+import com.google.android.gms.auth.api.identity.AuthorizationRequest;
+import com.google.android.gms.auth.api.identity.AuthorizationResult;
+import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.common.api.Scope;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -30,6 +43,10 @@ public final class MainActivity extends Activity {
     private static final String START = "https://" + HOST + "/index.html";
     private static final int IMPORT = 1;
     private static final int EXPORT = 2;
+    private static final int AUTHORIZE = 3;
+    private static final String GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+    private static final String SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
+    private static final long TOKEN_LIFETIME_MS = 50 * 60 * 1000L;
     private static final int MAX_BACKUP = 8 * 1024 * 1024;
     private static final Map<String, String> ASSETS = new HashMap<>();
     static {
@@ -42,10 +59,17 @@ public final class MainActivity extends Activity {
         ASSETS.put("/bac-statement.js", "text/javascript");
         ASSETS.put("/manifest.webmanifest", "application/manifest+json");
         ASSETS.put("/icon.svg", "image/svg+xml");
+        ASSETS.put("/vendor/pdfjs/pdf.min.mjs", "text/javascript");
+        ASSETS.put("/vendor/pdfjs/pdf.worker.min.mjs", "text/javascript");
     }
     private WebView web;
     private ValueCallback<Uri[]> fileSelection;
     private String pendingExport;
+    private volatile String googleToken;
+    private volatile long tokenDeadline;
+    private boolean authorizationInProgress;
+    private int authorizationRequest;
+    private boolean sheetPermissionRequested;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -89,13 +113,19 @@ public final class MainActivity extends Activity {
             Uri uri = request.getUrl();
             String path = uri.getPath();
             if (!"GET".equals(request.getMethod()) || !"https".equals(uri.getScheme()) || !HOST.equals(uri.getHost()) ||
-                    uri.getPort() != -1 || path == null || !ASSETS.containsKey(path)) {
-                return blocked();
-            }
+                    uri.getPort() != -1 || path == null) return blocked();
+            if (path.startsWith("/google/")) return readGoogle(uri);
+            if (!ASSETS.containsKey(path)) return blocked();
             try {
                 return new WebResourceResponse(ASSETS.get(path), "UTF-8", getAssets().open("web" + path));
             } catch (IOException error) {
                 return blocked();
+            }
+        }
+
+        @Override public void onPageFinished(WebView view, String url) {
+            if (START.equals(url) && getPreferences(MODE_PRIVATE).getBoolean("syncEnabled", false)) {
+                authorize(false, getPreferences(MODE_PRIVATE).getBoolean("includeSheet", false));
             }
         }
 
@@ -113,12 +143,122 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private WebResourceResponse readGoogle(Uri uri) {
+        String target = NativeApiPaths.endpoint(uri.getPath(), uri.getEncodedPath(), uri.getEncodedQuery());
+        if (target == null) return blocked();
+        String token = googleToken;
+        if (token == null || SystemClock.elapsedRealtime() >= tokenDeadline) return apiError(401, "Unauthorized");
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(target).openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(12000);
+            connection.setReadTimeout(20000);
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            connection.setRequestProperty("Accept", "application/json");
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                connection.disconnect();
+                if (status == 401) googleToken = null;
+                if (status == 401 || status == 403 || status == 404 || status == 429)
+                    return apiError(status, "Google API");
+                return apiError(502, "Bad Gateway");
+            }
+            final HttpURLConnection request = connection;
+            InputStream stream = new FilterInputStream(connection.getInputStream()) {
+                @Override public void close() throws IOException {
+                    try { super.close(); } finally { request.disconnect(); }
+                }
+            };
+            return new WebResourceResponse("application/json", "UTF-8", 200, "OK",
+                Collections.singletonMap("Cache-Control", "no-store"), stream);
+        } catch (IOException error) {
+            if (connection != null) connection.disconnect();
+            return apiError(503, "Unavailable");
+        }
+    }
+
+    private WebResourceResponse apiError(int status, String reason) {
+        return new WebResourceResponse("application/json", "UTF-8", status, reason,
+            Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(new byte[0]));
+    }
+
+    private void authorize(boolean interactive, boolean includeSheet) {
+        if (authorizationInProgress || !START.equals(web.getUrl())) return;
+        authorizationInProgress = true;
+        sheetPermissionRequested = includeSheet;
+        int request = ++authorizationRequest;
+        List<Scope> scopes = new ArrayList<>();
+        scopes.add(new Scope(GMAIL_SCOPE));
+        if (includeSheet) scopes.add(new Scope(SHEETS_SCOPE));
+        AuthorizationRequest settings = AuthorizationRequest.builder().setRequestedScopes(scopes).build();
+        Identity.getAuthorizationClient(this).authorize(settings)
+            .addOnSuccessListener(result -> {
+                if (request != authorizationRequest) return;
+                if (!result.hasResolution()) {
+                    finishAuthorization(result, includeSheet);
+                } else if (interactive && result.getPendingIntent() != null) {
+                    try {
+                        startIntentSenderForResult(result.getPendingIntent().getIntentSender(), AUTHORIZE, null, 0, 0, 0);
+                    } catch (IntentSender.SendIntentException error) {
+                        authorizationFailed("No se pudo abrir la autorización de Google.");
+                    }
+                } else {
+                    authorizationFailed("Tocá Conectar Google para renovar el acceso.");
+                }
+            })
+            .addOnFailureListener(error -> {
+                if (request == authorizationRequest) authorizationFailed("Google no autorizó la conexión en este dispositivo.");
+            });
+    }
+
+    private void finishAuthorization(AuthorizationResult result, boolean includeSheet) {
+        authorizationInProgress = false;
+        authorizationRequest++;
+        if (result.getAccessToken() == null || !result.getGrantedScopes().contains(GMAIL_SCOPE)) {
+            authorizationFailed("Falta el permiso de lectura de Gmail.");
+            return;
+        }
+        googleToken = result.getAccessToken();
+        tokenDeadline = SystemClock.elapsedRealtime() + TOKEN_LIFETIME_MS;
+        boolean sheet = includeSheet && result.getGrantedScopes().contains(SHEETS_SCOPE);
+        web.evaluateJavascript("window.nativeGoogleReady?.(" + sheet + ")", null);
+    }
+
+    private void authorizationFailed(String message) {
+        authorizationInProgress = false;
+        googleToken = null;
+        tokenDeadline = 0;
+        web.evaluateJavascript("window.nativeGoogleError?.(" + org.json.JSONObject.quote(message) + ")", null);
+    }
+
     private WebResourceResponse blocked() {
         return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", Collections.emptyMap(),
             new ByteArrayInputStream(new byte[0]));
     }
 
     public final class OfflineBridge {
+        @JavascriptInterface public void connectGoogle(boolean interactive, boolean includeSheet) {
+            runOnUiThread(() -> authorize(interactive, includeSheet));
+        }
+
+        @JavascriptInterface public void rememberGoogle(boolean includeSheet) {
+            runOnUiThread(() -> {
+                if (START.equals(web.getUrl()) && googleToken != null)
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("syncEnabled", true).putBoolean("includeSheet", includeSheet).apply();
+            });
+        }
+
+        @JavascriptInterface public void disconnectGoogle() {
+            runOnUiThread(() -> {
+                authorizationRequest++;
+                authorizationInProgress = false;
+                googleToken = null;
+                tokenDeadline = 0;
+                getPreferences(MODE_PRIVATE).edit().remove("syncEnabled").remove("includeSheet").apply();
+            });
+        }
+
         @JavascriptInterface public void saveBackup(String contents) {
             if (contents == null || contents.length() > MAX_BACKUP) return;
             runOnUiThread(new Runnable() {
@@ -142,6 +282,19 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == AUTHORIZE) {
+            if (!authorizationInProgress) return;
+            if (result != RESULT_OK || data == null) {
+                authorizationFailed("La autorización fue cancelada.");
+                return;
+            }
+            try {
+                finishAuthorization(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data), sheetPermissionRequested);
+            } catch (ApiException error) {
+                authorizationFailed("Google no completó la autorización.");
+            }
+            return;
+        }
         if (request == IMPORT && fileSelection != null) {
             fileSelection.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
             fileSelection = null;

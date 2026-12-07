@@ -1,0 +1,41 @@
+plugins {
+ id 'com.android.application' version '8.9.2'
+}
+
+android {
+ namespace 'cr.libertadfinanciera.offline'
+ compileSdk 35
+ buildToolsVersion '35.0.0'
+
+ defaultConfig {
+  applicationId 'cr.libertadfinanciera.offline'
+  minSdk 26
+  targetSdk 35
+  versionCode 2
+  versionName '1.1.0'
+ }
+
+ sourceSets {
+  main {
+   manifest.srcFile 'AndroidManifest.xml'
+   java.srcDirs = ['src']
+   res.srcDirs = ['res']
+   assets.srcDirs = [layout.buildDirectory.dir('generated/webAssets')]
+  }
+ }
+}
+
+dependencies {
+ implementation 'com.google.android.gms:play-services-auth:22.0.0'
+}
+
+def copyWebAssets = tasks.register('copyWebAssets', Sync) {
+ from('..') {
+  include 'index.html', 'interface.css', 'balance.js', 'dashboard.js', 'recovery.js',
+   'statements.js', 'bac-statement.js', 'manifest.webmanifest', 'icon.svg',
+   'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'vendor/pdfjs/LICENSE'
+ }
+ into(layout.buildDirectory.dir('generated/webAssets/web'))
+}
+
+tasks.named('preBuild') { dependsOn(copyWebAssets) }
