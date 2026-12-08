@@ -39,3 +39,5 @@ Desde 1.1.4, el APK revisa si toca consultar Gmail cuando vuelve a primer plano 
 Desde 1.1.5, la primera sincronización vuelve a verificar los avisos recientes de BAC para mostrar las compras autenticadas en **Gastos**. Si el aviso no demuestra que la compra fue de débito, aparece como gasto registrado pero no se resta automáticamente del disponible. Los SINPE y los avisos sin clasificación segura se mantienen separados.
 
 Con un respaldo anterior, **Ajustes → Recuperar datos del plan** completa datos faltantes del presupuesto y de las deudas conservando el saldo y los movimientos guardados en el APK. El historial anterior permanece en el respaldo.
+
+Desde 1.1.6, la APK recupera automáticamente avisos recientes de SINPE recibido. Un aviso BAC autenticado y aplicado aparece en **Movimientos → Ingresos**. En colones, se suma al disponible cuando es posterior al saldo base. Para saldos confirmados en versiones anteriores sin hora, la APK señala las transferencias del mismo día que podrían estar incluidas. La captura de este formato se ejecuta al sincronizar Gmail desde la APK.

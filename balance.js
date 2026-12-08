@@ -18,10 +18,14 @@ function classifyCardNotice(label) {
 
 function applyNoticeToBalance(movement, baseline, includeSinpe=false) {
  // An email timestamp does not establish whether a same-day charge is in the confirmed balance.
+ const incoming = movement.sinpeIn === true && movement.type === 'income';
+ const afterBalance = movement.date > baseline.date || (incoming && movement.date === baseline.date &&
+  Number.isFinite(movement.occurredAt) && Number.isFinite(baseline.confirmedAt) &&
+  movement.occurredAt > baseline.confirmedAt);
  const debit = movement.debitNotice === true && movement.type === 'expense';
  const transfer = includeSinpe && movement.sinpeOut === true && movement.type === 'pendingout';
- return {...movement, cashEffect: movement.authenticated === true && (debit || transfer) &&
-  movement.date > baseline.date && canAffectCash(movement, baseline.date)};
+ return {...movement, cashEffect: movement.authenticated === true && (incoming || debit || transfer) &&
+  afterBalance && canAffectCash(movement, baseline.date)};
 }
 
 if (typeof module !== 'undefined') module.exports = {canAffectCash, defaultCashEffect, classifyCardNotice, applyNoticeToBalance};

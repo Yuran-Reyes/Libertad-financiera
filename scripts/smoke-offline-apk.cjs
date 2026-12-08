@@ -31,13 +31,21 @@ const path = require('node:path');
    if(url.pathname==='/google/gmail/users/me/messages'){
     listCalls++;
     assert.match(url.searchParams.get('q'),/^after:\d+ /);
-    return route.fulfill({json:{messages:[{id:'abc123'}]}});
+    const incomingOnly=url.searchParams.get('q').endsWith('subject:"transferencia SINPE"');
+    return route.fulfill({json:{messages:incomingOnly?[{id:'def456'}]:[{id:'abc123'},{id:'def456'}]}});
    }
    if(url.pathname==='/google/gmail/users/me/messages/abc123')return route.fulfill({json:{
     id:'abc123',internalDate:String(Date.now()-86400000),payload:{
      mimeType:'text/plain',
      headers:[{name:'Subject',value:'Notificación de transacción'},{name:'From',value:'avisos@baccredomatic.cr'},{name:'Authentication-Results',value:'mx.google.com; dmarc=pass header.from=baccredomatic.cr'}],
      body:{data:Buffer.from('Comercio: Ejemplo histórico\nReferencia: 7777\nTipo de Transacción: COMPRA\nMonto: CRC 1,250.00').toString('base64url')}
+    }
+   }});
+   if(url.pathname==='/google/gmail/users/me/messages/def456')return route.fulfill({json:{
+    id:'def456',internalDate:String(Date.now()-86400000),payload:{
+     mimeType:'text/html',
+     headers:[{name:'Subject',value:'Notificación de Transferencia SINPE MOVIL'},{name:'From',value:'avisos@baccredomatic.cr'},{name:'Authentication-Results',value:'mx.google.com; dmarc=pass header.from=baccredomatic.cr'}],
+     body:{data:Buffer.from('<p>BAC le comunica que recibió una transferencia SINPE MOVIL con el número de referencia 987654321012345 a su número de teléfono 7******1 por un monto de 2,500.00 Colones por concepto Prueba, la cual se aplicó correctamente el 07/12/2026 a las 11:30.</p>').toString('base64url')}
     }
    }});
    const file=path.join(assets,url.pathname.slice(1));
@@ -52,7 +60,7 @@ const path = require('node:path');
   await page.locator('nav [data-go="inicio"]').click();
   await page.getByRole('button',{name:'Actualizar a 1.1.4'}).waitFor();
   await page.getByRole('button',{name:'Ajustes',exact:true}).click();
-  const backup={version:1,tx:[{id:'sample',date:'2026-12-07',type:'income',amount:15000,currency:'CRC',note:'Ejemplo',category:'Salario'}],debts:[],settings:{},emergency:{date:'2026-12-07',reportedAvailable:45000,pending:[]}};
+  const backup={version:1,tx:[{id:'sample',date:'2026-12-07',type:'income',amount:15000,currency:'CRC',note:'Ejemplo',category:'Salario'}],debts:[],settings:{},emergency:{date:'2026-12-07',confirmedAt:Date.parse('2026-12-07T10:00:00-06:00'),reportedAvailable:45000,pending:[]}};
   await page.locator('#backupfile').setInputFiles({name:'sample.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
   await page.getByRole('button',{name:'Restaurar respaldo',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#cashsummary').innerText.includes('45'));
@@ -66,15 +74,19 @@ const path = require('node:path');
   assert.equal(await page.evaluate(()=>JSON.parse(window.savedBackup).emergency.reportedAvailable),45000);
   await page.locator('#native-sync').click();
   await page.waitForFunction(()=>document.querySelector('#gmailstatus').textContent.includes('Última consulta'));
-  assert.match(await page.locator('#gmailstatus').textContent(),/1 correo encontrado.*1 nuevo guardado/);
+  assert.match(await page.locator('#gmailstatus').textContent(),/2 correos encontrados.*2 nuevos guardados/);
   const history=await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')));
   assert.equal(history.tx[1].type,'expense');
   assert.equal(history.tx[1].cashEffect,false);
   assert.equal(history.emergency.reportedAvailable,45000);
+  assert.equal(history.tx[2].type,'income');
+  assert.equal(history.tx[2].amount,2500);
+  assert.equal(history.tx[2].cashEffect,true);
+  assert.match(await page.locator('#cashsummary strong').textContent(),/47\s?500/);
   await page.locator('#native-sync').click();
-  await page.waitForFunction(()=>document.querySelector('#gmailstatus').textContent.includes('1 ya guardados o descartados'));
+  await page.waitForFunction(()=>document.querySelector('#gmailstatus').textContent.includes('2 ya guardados o descartados'));
   assert.equal(await page.locator('#gmailclient').isVisible(),false);
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),2);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),3);
   const beforeReconnect=listCalls;
   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
   await page.waitForFunction(()=>document.querySelector('#native-sync').disabled===false);
@@ -84,11 +96,11 @@ const path = require('node:path');
   await page.locator('#backupfile').setInputFiles({name:'plan.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...backup,settings:{income:300000,living:120000},tx:[]}))});
   await page.getByRole('button',{name:'Recuperar datos del plan',exact:true}).click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).settings.income===300000);
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),2);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),3);
   profileAddress='different@example.test';
   await page.evaluate(()=>window.nativeGoogleReady(false));
   assert.match(await page.locator('#gmailstatus').textContent(),/misma cuenta/);
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),2);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),3);
   assert.deepEqual(errors,[]);
   console.log('Activos del APK: primer inicio sin acceso externo, importación, recarga, consulta, exportación y autorización de Google simuladas.');
  } finally {

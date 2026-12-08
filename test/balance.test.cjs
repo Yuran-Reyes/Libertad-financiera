@@ -43,3 +43,14 @@ test('solo confía en fechas de saldo recientes y no futuras', () => {
  assert.equal(balanceIsRecent('2026-12-07','2026-12-06'),false);
  assert.equal(balanceIsRecent(null,'2026-12-06'),false);
 });
+
+test('aplica el SINPE recibido en CRC solo si es posterior al saldo confirmado', () => {
+ const clock={...baseline,confirmedAt:Date.parse('2026-12-06T14:00:00-06:00')};
+ const late={type:'income',sinpeIn:true,authenticated:true,currency:'CRC',date:baseline.date,
+  occurredAt:Date.parse('2026-12-06T14:30:00-06:00')};
+ assert.equal(applyNoticeToBalance(late,clock).cashEffect,true);
+ assert.equal(applyNoticeToBalance(late,baseline).cashEffect,false);
+ assert.equal(applyNoticeToBalance({...late,occurredAt:clock.confirmedAt},clock).cashEffect,false);
+ assert.equal(applyNoticeToBalance({...late,currency:'USD'},clock).cashEffect,false);
+ assert.equal(applyNoticeToBalance({...late,authenticated:false},clock).cashEffect,false);
+});
