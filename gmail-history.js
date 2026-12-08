@@ -29,7 +29,7 @@ function classifyBacPurchase(notice, original) {
 if(typeof module!=='undefined')module.exports.classifyBacPurchase=classifyBacPurchase;
 
 function parseBacIncomingSinpe(subject, body) {
- if (!/^notificaci[oó]n de transferencia sinpe m[oó]vil\b/i.test(subject.trim())) return null;
+ if (!/^notificaci[oó]n (?:de transferencia|transacci[oó]n) sinpe m[oó]vil\b/i.test(subject.trim())) return null;
  const text = body.replace(/\s+/g, ' ');
  const match = text.match(/\brecibi[oó] una transferencia sinpe m[oó]vil con el n[uú]mero de referencia (\d+) a su n[uú]mero de tel[eé]fono \S+ por un monto de (\d+(?:\.\d{2})?|\d{1,3}(?:,\d{3})+(?:\.\d{2})?) (colones|d[oó]lares) por concepto (?:de )?(.+?), la cual se aplic[oó] correctamente el (\d{2})\/(\d{2})\/(\d{4}) a las ([01]\d|2[0-3]):([0-5]\d)\b/i);
  if (!match) return null;

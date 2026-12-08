@@ -685,9 +685,9 @@ async function gmailSync(){if(gmailBusy)return;const session=nativeSessionGenera
   }
  }
  let incomingBackfillComplete=false;
- if(window.LibertadAndroid&&!state.bacIncomingBackfill){
+ if(window.LibertadAndroid&&!state.bacIncomingSubjectBackfill){
   const since=gmailCostaRicaAfter(gmailHistoryStart(today()));
-  const backfill=await readGmailNotices('after:'+since+' -in:spam -in:trash subject:"transferencia SINPE"');
+  const backfill=await readGmailNotices('after:'+since+' -in:spam -in:trash from:(baccredomatic.cr) subject:SINPE');
   if(session!==nativeSessionGeneration)return;
   const incoming=backfill.rows.filter(t=>t.sinpeIn);
   for(const notice of incoming)if(!rows.some(t=>t.id===notice.id))rows.push(notice);
@@ -695,7 +695,7 @@ async function gmailSync(){if(gmailBusy)return;const session=nativeSessionGenera
  }
  if(session!==nativeSessionGeneration)return;gmailRows=rows;gmailDocs=docs;const existing=rows.filter(gmailDuplicate).length;const added=gmailAutoApply(rows,!next,{recoverHistory:Boolean(window.LibertadAndroid)});await readRecentBacReports();if(session!==nativeSessionGeneration)return;
  if(!next&&incomingBackfillComplete&&$('gmailauto').checked&&rows.filter(t=>t.sinpeIn).every(t=>gmailDuplicate(t)||gmailPossible(t)))
-  commit({...state,bacIncomingBackfill:true});
+  commit({...state,bacIncomingSubjectBackfill:true});
  if(window.LibertadAndroid&&!next&&start===$('gmailstart').value&&$('gmailauto').checked){
   if(state.bacPurchaseBackfill||commit({...state,bacPurchaseBackfill:true}))
    localStorage.setItem(gmailCursorKey,String(started));

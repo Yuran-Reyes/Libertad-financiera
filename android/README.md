@@ -43,3 +43,5 @@ Con un respaldo anterior, **Ajustes → Recuperar datos del plan** completa dato
 Desde 1.1.6, la APK recupera automáticamente avisos recientes de SINPE recibido. Un aviso BAC autenticado y aplicado aparece en **Movimientos → Ingresos**. En colones, se suma al disponible cuando es posterior al saldo base. Para saldos confirmados en versiones anteriores sin hora, la APK señala las transferencias del mismo día que podrían estar incluidas. La captura de este formato se ejecuta al sincronizar Gmail desde la APK.
 
 Desde 1.1.7, si Gmail rechaza el token al comprobar la cuenta (401), Android intenta renovarlo una vez sin pedir autorización de nuevo. Si la comprobación sigue fallando, Ajustes muestra el código de Gmail. Un 403 requiere revisar la habilitación de Gmail API y el acceso de lectura en el proyecto asociado al cliente Android. La verificación sigue impidiendo mezclar dos cuentas en el mismo historial.
+
+Desde 1.1.8, los avisos BAC con asunto «Notificación Transacción SINPE MOVIL» también se reconocen como ingresos cuando el cuerpo confirma que la transferencia fue recibida y aplicada. Al actualizar, el APK vuelve a revisar los SINPE recientes de BAC.

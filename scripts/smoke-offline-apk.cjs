@@ -32,7 +32,7 @@ const path = require('node:path');
    if(url.pathname==='/google/gmail/users/me/messages'){
     listCalls++;
     assert.match(url.searchParams.get('q'),/^after:\d+ /);
-    const incomingOnly=url.searchParams.get('q').endsWith('subject:"transferencia SINPE"');
+    const incomingOnly=url.searchParams.get('q').endsWith('subject:SINPE');
     return route.fulfill({json:{messages:incomingOnly?[{id:'def456'}]:[{id:'abc123'},{id:'def456'}]}});
    }
    if(url.pathname==='/google/gmail/users/me/messages/abc123')return route.fulfill({json:{
@@ -45,8 +45,8 @@ const path = require('node:path');
    if(url.pathname==='/google/gmail/users/me/messages/def456')return route.fulfill({json:{
     id:'def456',internalDate:String(Date.now()-86400000),payload:{
      mimeType:'text/html',
-     headers:[{name:'Subject',value:'Notificación de Transferencia SINPE MOVIL'},{name:'From',value:'avisos@baccredomatic.cr'},{name:'Authentication-Results',value:'mx.google.com; dmarc=pass header.from=baccredomatic.cr'}],
-     body:{data:Buffer.from('<p>BAC le comunica que recibió una transferencia SINPE MOVIL con el número de referencia 987654321012345 a su número de teléfono 7******1 por un monto de 2,500.00 Colones por concepto Prueba, la cual se aplicó correctamente el 07/12/2026 a las 11:30.</p>').toString('base64url')}
+     headers:[{name:'Subject',value:'Notificación Transacción SINPE MOVIL'},{name:'From',value:'avisos@baccredomatic.cr'},{name:'Authentication-Results',value:'mx.google.com; dmarc=pass header.from=baccredomatic.cr'}],
+     body:{data:Buffer.from('<p>BAC le comunica que recibi&oacute; una transferencia SINPE MOVIL con el número de referencia 987654321012345 a su número de teléfono 7******1 por un monto de 2,500.00 Colones por concepto Prueba, la cual se aplicó correctamente el 07/12/2026 a las 11:30.</p>').toString('base64url')}
     }
    }});
    const file=path.join(assets,url.pathname.slice(1));
