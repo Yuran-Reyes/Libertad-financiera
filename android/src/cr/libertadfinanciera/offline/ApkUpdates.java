@@ -40,7 +40,10 @@ final class ApkUpdates {
     private final Display display;
     private final SharedPreferences preferences;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    static final int INSTALL_PERMISSION = 4;
     private boolean busy;
+    private boolean installRequested;
+    private UpdateRelease permissionRelease;
 
     ApkUpdates(Activity activity, Display display) {
         this.activity = activity;
@@ -49,7 +52,11 @@ final class ApkUpdates {
     }
 
     void check(boolean manual) {
-        if (busy || activity.isFinishing() || activity.isDestroyed()) return;
+        if (activity.isFinishing() || activity.isDestroyed() || permissionRelease != null) return;
+        if (busy) {
+            if (manual) installRequested = true;
+            return;
+        }
         String saved = preferences.getString("available", "");
         long elapsed = System.currentTimeMillis() - preferences.getLong("checked", 0);
         if (!manual && elapsed >= 0 && elapsed < CHECK_INTERVAL) {
@@ -57,6 +64,7 @@ final class ApkUpdates {
             return;
         }
         busy = true;
+        installRequested = manual;
         if (manual) display.show("Buscando actualización…", saved);
         executor.execute(() -> {
             try {
@@ -64,19 +72,23 @@ final class ApkUpdates {
                 activity.runOnUiThread(() -> {
                     busy = false;
                     if (activity.isFinishing() || activity.isDestroyed()) return;
+                    boolean install = installRequested;
+                    installRequested = false;
                     String version = release == null ? "" : release.version;
                     preferences.edit().putLong("checked", System.currentTimeMillis()).putString("available", version).apply();
                     if (release == null) {
-                        if (manual) display.show("Ya tenés la última versión.", "");
+                        if (install) display.show("Ya tenés la última versión.", "");
                     } else {
                         display.show("Versión " + version + " disponible.", version);
-                        if (manual) offerInstall(release);
+                        if (install) prepareInstall(release);
                     }
                 });
             } catch (Exception error) {
                 activity.runOnUiThread(() -> {
                     busy = false;
-                    if (manual && !activity.isDestroyed()) display.show("No se pudieron comprobar las actualizaciones. Revisá la conexión e intentá de nuevo.", saved);
+                    boolean report = installRequested;
+                    installRequested = false;
+                    if (report && !activity.isDestroyed()) display.show("No se pudieron comprobar las actualizaciones. Revisá la conexión e intentá de nuevo.", saved);
                 });
             }
         });
@@ -86,13 +98,15 @@ final class ApkUpdates {
         executor.shutdownNow();
     }
 
-    private void offerInstall(UpdateRelease release) {
-        new AlertDialog.Builder(activity)
-            .setTitle("Actualizar a " + release.version)
-            .setMessage("La actualización se instala sobre tu app y conserva tus datos guardados.")
-            .setNegativeButton("Ahora no", null)
-            .setPositiveButton("Descargar", (dialog, which) -> prepareInstall(release))
-            .show();
+    void resumeAfterPermission() {
+        UpdateRelease release = permissionRelease;
+        permissionRelease = null;
+        if (activity.getPackageManager().canRequestPackageInstalls()) {
+            if (release != null) prepareInstall(release);
+            else check(true);
+        } else {
+            display.show("Android necesita permiso para instalar la actualización.", release == null ? "" : release.version);
+        }
     }
 
     private void prepareInstall(UpdateRelease release) {
@@ -100,13 +114,15 @@ final class ApkUpdates {
         if (!activity.getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(activity)
                 .setTitle("Permitir actualizaciones")
-                .setMessage("Android necesita que permitás instalar desde Libertad Financiera. Al volver, tocá Buscar actualización de nuevo.")
+                .setMessage("Permití instalar desde Libertad Financiera. Al volver, la actualización continúa.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Abrir ajustes", (dialog, which) -> {
                     try {
-                        activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:" + activity.getPackageName())));
-                    } catch (ActivityNotFoundException error) {
+                        permissionRelease = release;
+                        activity.startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + activity.getPackageName())), INSTALL_PERMISSION);
+                    } catch (ActivityNotFoundException | SecurityException error) {
+                        permissionRelease = null;
                         display.show("Este teléfono no permite iniciar la instalación desde la app.", release.version);
                     }
                 }).show();

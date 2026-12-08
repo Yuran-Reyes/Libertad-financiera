@@ -8,7 +8,7 @@
 <div class="dashboard-heading"><h2>Tablero</h2><small id="dashboarddate"></small></div>
 <div id="offlinewelcome" class="panel" hidden><b>Tus finanzas en este teléfono</b><p>Conectá Google para traer avisos de BAC. Si venís de la versión web, podés importar tu respaldo desde Ajustes.</p><button data-go="ajustes">Abrir ajustes</button></div>
 <p id="native-sync-status" class="muted" role="status" hidden>Google pendiente de conectar.</p>
-<div id="update-banner" class="panel" hidden><button id="update-banner-button" type="button">Ver actualización</button></div>
+<div id="update-banner" class="panel" hidden><button id="update-banner-button" type="button">Actualizar app</button><p id="update-banner-status" role="status"></p></div>
 <div id="dashboardbalance">
 <div id="cashsummary"></div>
 <div id="cashpanel" class="panel balance-editor" hidden>
@@ -135,7 +135,8 @@ function renderExitPlan(monthly, cash, due, horizon){
   return '<div class="entry"><b>'+currency+'</b><div class="row"><span>Ingresos registrados</span><b>'+money(value.income,currency)+'</b></div><div class="row"><span>Gastos registrados</span><b>'+money(value.expense,currency)+'</b></div><small>'+value.pending+' por clasificar</small></div>';
  }).join('');
  const small=repeated.map(group=>'<div class="entry"><div class="row"><b>'+esc(group.label)+'</b><b>'+money(group.total,group.currency)+'</b></div><small>'+group.count+' veces este mes</small></div>').join('');
- $('exitplan').innerHTML='<div class="panel next-card"><small>Ruta para salir de deudas</small><h3>'+esc(step[0])+'</h3><p>'+esc(step[1])+'</p><button class="primary" '+step[2]+'="1">'+step[3]+'</button></div>'+
+ $('exitplan').innerHTML='<div class="panel next-card"><small>Ruta para salir de deudas</small><h3>'+esc(step[0])+'</h3><p>'+esc(step[1])+'</p><button class="primary" '+step[2]+'="1">'+step[3]+'</button>'+
+  (window.LibertadAndroid&&decision.stage==='budget'?'<button data-plan-import="1">Recuperar mi plan</button>':'')+'</div>'+
   '<details class="panel" id="spendingreview"><summary>Gastos hormiga y movimientos del mes</summary><h3>Gastos pequeños repetidos</h3>'+
   (small||'<p class="muted">Aún no hay coincidencias en los gastos registrados de este mes.</p>')+
   '<small>Para revisar: compras repetidas de hasta ₡5 000 o $10 por movimiento. Excluye las categorías que apartaste como básicas.</small>'+summary+
@@ -226,7 +227,10 @@ function renderDashboard(period, obligations){
    item.index>=0?'<button type="button" data-paid="'+item.index+'">Marcar resuelto</button>':'')+'</div></li>';
  const section=(group,title,empty)=>'<div class="alert-group"><h3>'+title+' <span>'+alerts[group].length+'</span></h3>'+
   (alerts[group].length?'<ul>'+alerts[group].map(item=>row(item,group)).join('')+'</ul>':'<p class="muted">'+empty+'</p>')+'</div>';
- $('calendar').innerHTML=section('overdue','Vencidos sin pago registrado','Sin vencimientos pendientes registrados.')+
+ const missingPlan=window.LibertadAndroid&&!state.debts.length&&!state.emergency.pending.length;
+ if(missingPlan){
+  $('calendar').innerHTML='<p>Este teléfono todavía no tiene deudas ni vencimientos registrados.</p><button data-plan-import="1">Recuperar mi plan</button>';
+ }else $('calendar').innerHTML=section('overdue','Vencidos sin pago registrado','Sin vencimientos pendientes registrados.')+
   section('next','Próximos pagos','No hay pagos próximos registrados.')+
   (alerts.undated.length?section('undated','Pagos sin fecha',''):'');
  const amounts=(filter)=>['CRC','USD'].map(currency=>{
@@ -357,6 +361,12 @@ $('cashsummary').addEventListener('click',event=>{
   const e=state.emergency;
   commit({...state,emergency:{...e,cashIncludedIds:[...(e.cashIncludedIds||[]),movement.id]}});
  }
+});
+document.body.addEventListener('click',event=>{
+ if(!event.target.closest('[data-plan-import]'))return;
+ go('ajustes');
+ $('backupfile').scrollIntoView({block:'center'});
+ $('backupfile').focus({preventScroll:true});
 });
 document.body.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset;if(a.cash){go('inicio');$('cashpanel').hidden=false;$('cashnotice').textContent='';$('casherror').textContent='';$('cash').value='';b.setAttribute('aria-expanded','true');$('cash').focus();$('cashpanel').scrollIntoView({block:'nearest'})}if(a.review)showMovements('review');if(a.movement)showMovements(a.movement,a.movement!=='all');if(a.txFilter){txTypeFilter=a.txFilter;renderTx()}if(a.homeplan)go('plan');if(a.spending){go('plan');$('spendingreview').open=true;$('spendingreview').scrollIntoView()}if(a.due){go('plan');$('debtcalendar').scrollIntoView()}if(a.daily){go('inicio');$('dailysettings').open=true;$('dailysettings').scrollIntoView()}if(a.budget){go('plan');$('budgetpanel').open=true;$('budgetpanel').scrollIntoView();$('income').focus({preventScroll:true})}if(a.homedebts)go('deudas');if(a.paid!=null&&confirm('¿Confirmar que esta obligación ya está resuelta? Registre el pago por separado si corresponde.')){const p=state.emergency.pending.map((x,i)=>i===+a.paid?{...x,paid:true}:x);commit({...state,emergency:{...state.emergency,pending:p}})}if(a.pay!=null){const d=state.debts[+a.pay];openTx('payment');$('txcurrency').value=d.currency;$('txcat').value='Pago de deuda';$('txnote').value=d.bank+' · '+d.name;$('txdebt').value=d.id;$('txdue').checked=Boolean(a.duePayment&&d.due);$('txcash').checked=false;toast('Indique el capital únicamente si está confirmado.')}if(a.te!=null){const t=state.tx[+a.te];for(const [f,k] of Object.entries({txid:'id',txdate:'date',txtype:'type',txamount:'amount',txcurrency:'currency',txcat:'category',txnote:'note'}))$(f).value=t[k]??'';$('txcash').checked=!!t.cashEffect;$('txdebt').value=t.debtId||'';$('txprincipal').value=t.principalPaid??'';$('txdue').checked=Boolean(t.appliedDue);$('txinterest').value=t.interestPaid??'';$('txfees').value=t.feesPaid??'';paymentFields();$('txform').hidden=false;$('txform').scrollIntoView()}if(a.td!=null&&confirm('¿Eliminar movimiento?'))deleteTx(+a.td);if(a.de!=null){const d=state.debts[+a.de];for(const [f,k] of Object.entries({did:'id',dbank:'bank',dname:'name',dtype:'type',dcurrency:'currency',dbalance:'balance',dminimum:'minimum',dapr:'apr',dasof:'asof',ddue:'due',dstatus:'status',dnotes:'notes'}))$(f).value=d[k]??'';$('dpayroll').checked=payroll(d);$('debtform').hidden=false;$('debtform').scrollIntoView()}if(a.dd!=null&&confirm('¿Eliminar obligación?'))commit({...state,debts:state.debts.filter((_,i)=>i!==+a.dd)});});
 function deleteTx(index){
@@ -521,14 +531,12 @@ if(window.LibertadAndroid){
 window.nativeUpdateStatus=(message,version)=>{
  if(!window.LibertadAndroid)return;
  $('native-update-status').textContent=message;
+ $('update-banner-status').textContent=message;
  $('update-banner').hidden=!version;
  $('update-banner-button').textContent=version?'Actualizar a '+version:'Ver actualización';
 };
 $('native-update-button').onclick=()=>window.LibertadAndroid?.checkForUpdate();
-$('update-banner-button').onclick=()=>{
- go('ajustes');
- window.LibertadAndroid?.checkForUpdate();
-};
+$('update-banner-button').onclick=()=>window.LibertadAndroid?.checkForUpdate();
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;$('install').hidden=false});$('install').onclick=async()=>{if(installEvent){await installEvent.prompt();installEvent=null;$('install').hidden=true}};if(!window.LibertadAndroid&&'serviceWorker'in navigator&&window.isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
 $('refresh').onclick=async()=>{const b=$('refresh');b.disabled=true;b.textContent='Actualizando…';try{if(navigator.onLine===false)throw Error('Sin conexión. Sus datos siguen guardados.');if('serviceWorker'in navigator){try{const reg=await navigator.serviceWorker.getRegistration();if(reg){await reg.update();if(reg.waiting)reg.waiting.postMessage({type:'SKIP_WAITING'})}}catch{}}location.replace(location.href.split(/[?#]/)[0]+'?_refresh='+Date.now())}catch(e){toast(e.message||'No se pudo actualizar. Intente de nuevo.');b.disabled=false;b.textContent='↻ Versión'}};
 $('month').value=today().slice(0,7);clearTx();clearDebt();loadForms();render();go('inicio');if(history.length){for(const h of history)say(h.role,h.text,false);lastQuestion=[...history].reverse().find(h=>h.role==='user')?.text||''}else say('assistant','Mae, puedo registrar un gasto o ingreso simple y revisar su resumen. Puede revisar los avisos bancarios pendientes desde Movimientos.');

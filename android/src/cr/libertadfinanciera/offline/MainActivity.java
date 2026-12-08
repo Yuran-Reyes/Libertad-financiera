@@ -430,6 +430,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == ApkUpdates.INSTALL_PERMISSION) {
+            updates.resumeAfterPermission();
+            return;
+        }
         if (request == AUTHORIZE) {
             if (!waitingForGoogle) return;
             if (data == null) {

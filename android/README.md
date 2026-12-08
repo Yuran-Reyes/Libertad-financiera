@@ -45,3 +45,5 @@ Desde 1.1.6, la APK recupera automáticamente avisos recientes de SINPE recibido
 Desde 1.1.7, si Gmail rechaza el token al comprobar la cuenta (401), Android intenta renovarlo una vez sin pedir autorización de nuevo. Si la comprobación sigue fallando, Ajustes muestra el código de Gmail. Un 403 requiere revisar la habilitación de Gmail API y el acceso de lectura en el proyecto asociado al cliente Android. La verificación sigue impidiendo mezclar dos cuentas en el mismo historial.
 
 Desde 1.1.8, los avisos BAC con asunto «Notificación Transacción SINPE MOVIL» también se reconocen como ingresos cuando el cuerpo confirma que la transferencia fue recibida y aplicada. Al actualizar, el APK vuelve a revisar los SINPE recientes de BAC.
+
+Desde 1.1.11, el botón **Actualizar a…** del tablero descarga y verifica el APK, y abre el instalador de Android. Si el sistema pide habilitar la instalación desde Libertad Financiera, la descarga continúa al volver. Android presenta su confirmación de instalación. El tablero también ofrece recuperar el plan desde un respaldo cuando en el teléfono faltan las deudas.
