@@ -174,12 +174,13 @@ function renderRecovery(s, cash, due){
   'El presupuesto registrado alcanza para tu meta.';
  const balanceDate=new Date(state.emergency.date+'T12:00:00Z');
  const formattedDate=Number.isFinite(balanceDate.getTime())?new Intl.DateTimeFormat('es-CR',{day:'numeric',month:'short',timeZone:'UTC'}).format(balanceDate):'';
- const uncertainSinpe=!Number.isFinite(state.emergency.confirmedAt)&&state.tx.some(t=>t.sinpeIn&&
-  t.type==='income'&&t.currency==='CRC'&&t.date===state.emergency.date&&!t.cashEffect&&
-  !(state.emergency.cashIncludedIds||[]).includes(t.id));
+ const pendingSinpe=state.tx.filter(needsSinpeBalanceDecision);
  $('cashsummary').innerHTML='<div class="panel balance-card"><div class="balance-label">Disponible estimado</div><strong aria-live="polite">'+money(cash)+'</strong>'+
   '<div class="row"><small>'+(formattedDate?(balanceIsRecent(state.emergency.date,today())?'Saldo confirmado el ':'Saldo por verificar · base del ')+esc(formattedDate):'Agregá tu saldo para empezar')+'</small><button data-cash="1" aria-controls="cashpanel" aria-expanded="'+!$('cashpanel').hidden+'">'+(cash==null?'Confirmar saldo':'Corregir saldo')+'</button></div>'+
-  (uncertainSinpe?'<small>Hay SINPE recibidos el día del saldo base. Confirmá el saldo actual de BAC para incluirlos una sola vez.</small>':'')+'</div>';
+  pendingSinpe.map(t=>'<div class="entry"><small>SINPE recibido de '+money(t.amount)+' el '+esc(formattedDate)+
+   ' · ¿Ya estaba en tu saldo confirmado?</small><div class="actions">'+
+   '<button data-sinpe-add="'+esc(t.id)+'">Sumar '+money(t.amount)+'</button>'+
+   '<button data-sinpe-included="'+esc(t.id)+'">Ya estaba incluido</button></div></div>').join('')+'</div>';
  const dueText=firstDue?'<p class="muted">'+esc(firstDue.name||firstDue.bank)+' · '+money(firstDue.minimum??null,firstDue.currency)+' · '+esc(firstDue.due)+'</p>':
   due.length?'<p class="muted">'+esc(due[0].name||'Compromiso pendiente')+' · '+money(due[0].amount)+'</p>':'';
  const dueGap=firstDue?.currency==='CRC'&&firstDue.minimum>0&&cash!=null&&balanceIsRecent(state.emergency.date,today())?Math.round((firstDue.minimum-cash)*100)/100:null;
@@ -338,6 +339,25 @@ $('txform').onsubmit=event=>{
  if(commit({...state,tx:[...others,t]})){clearTx();$('txform').hidden=true;toast('Movimiento guardado')}
 };
 $('debtform').onsubmit=e=>{e.preventDefault();const old=state.debts.find(d=>d.id===$('did').value),d={...old,id:old?.id||id(),bank:$('dbank').value,name:$('dname').value,type:$('dtype').value,currency:$('dcurrency').value,balance:num($('dbalance').value),minimum:num($('dminimum').value),apr:num($('dapr').value),asof:$('dasof').value,due:$('ddue').value,status:$('dstatus').value,notes:$('dnotes').value,payroll:$('dpayroll').checked};if(!old||old.balance!==d.balance||old.asof!==d.asof)d.principalIncludedIds=state.tx.filter(t=>t.debtId===d.id).map(t=>t.id);if(commit({...state,debts:[...state.debts.filter(x=>x.id!==d.id),d]})){clearDebt();$('debtform').hidden=true;toast('Deuda guardada')}};
+function needsSinpeBalanceDecision(t){
+ const e=state.emergency;
+ return Boolean(window.LibertadAndroid)&&Number.isFinite(e.reportedAvailable)&&!Number.isFinite(e.confirmedAt)&&
+  t.sinpeIn===true&&t.authenticated===true&&t.type==='income'&&t.currency==='CRC'&&
+  t.date===e.date&&t.date<=today()&&!t.cashEffect&&!(e.cashIncludedIds||[]).includes(t.id);
+}
+$('cashsummary').addEventListener('click',event=>{
+ const button=event.target.closest('button[data-sinpe-add],button[data-sinpe-included]');
+ if(!button)return;
+ const movement=state.tx.find(t=>t.id===(button.dataset.sinpeAdd??button.dataset.sinpeIncluded));
+ if(!movement||!needsSinpeBalanceDecision(movement))return;
+ if(button.dataset.sinpeAdd){
+  if(!confirm('¿Sumar '+money(movement.amount)+' al disponible? Confirmá que ese SINPE no estaba incluido en el saldo base.'))return;
+  commit({...state,tx:state.tx.map(t=>t===movement?{...t,cashEffect:true}:t)});
+ }else{
+  const e=state.emergency;
+  commit({...state,emergency:{...e,cashIncludedIds:[...(e.cashIncludedIds||[]),movement.id]}});
+ }
+});
 document.body.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset;if(a.cash){go('inicio');$('cashpanel').hidden=false;$('cashnotice').textContent='';$('casherror').textContent='';$('cash').value='';b.setAttribute('aria-expanded','true');$('cash').focus();$('cashpanel').scrollIntoView({block:'nearest'})}if(a.review)showMovements('review');if(a.movement)showMovements(a.movement,a.movement!=='all');if(a.txFilter){txTypeFilter=a.txFilter;renderTx()}if(a.homeplan)go('plan');if(a.spending){go('plan');$('spendingreview').open=true;$('spendingreview').scrollIntoView()}if(a.due){go('plan');$('debtcalendar').scrollIntoView()}if(a.daily){go('inicio');$('dailysettings').open=true;$('dailysettings').scrollIntoView()}if(a.budget){go('plan');$('budgetpanel').open=true;$('budgetpanel').scrollIntoView();$('income').focus({preventScroll:true})}if(a.homedebts)go('deudas');if(a.paid!=null&&confirm('¿Confirmar que esta obligación ya está resuelta? Registre el pago por separado si corresponde.')){const p=state.emergency.pending.map((x,i)=>i===+a.paid?{...x,paid:true}:x);commit({...state,emergency:{...state.emergency,pending:p}})}if(a.pay!=null){const d=state.debts[+a.pay];openTx('payment');$('txcurrency').value=d.currency;$('txcat').value='Pago de deuda';$('txnote').value=d.bank+' · '+d.name;$('txdebt').value=d.id;$('txdue').checked=Boolean(a.duePayment&&d.due);$('txcash').checked=false;toast('Indique el capital únicamente si está confirmado.')}if(a.te!=null){const t=state.tx[+a.te];for(const [f,k] of Object.entries({txid:'id',txdate:'date',txtype:'type',txamount:'amount',txcurrency:'currency',txcat:'category',txnote:'note'}))$(f).value=t[k]??'';$('txcash').checked=!!t.cashEffect;$('txdebt').value=t.debtId||'';$('txprincipal').value=t.principalPaid??'';$('txdue').checked=Boolean(t.appliedDue);$('txinterest').value=t.interestPaid??'';$('txfees').value=t.feesPaid??'';paymentFields();$('txform').hidden=false;$('txform').scrollIntoView()}if(a.td!=null&&confirm('¿Eliminar movimiento?'))deleteTx(+a.td);if(a.de!=null){const d=state.debts[+a.de];for(const [f,k] of Object.entries({did:'id',dbank:'bank',dname:'name',dtype:'type',dcurrency:'currency',dbalance:'balance',dminimum:'minimum',dapr:'apr',dasof:'asof',ddue:'due',dstatus:'status',dnotes:'notes'}))$(f).value=d[k]??'';$('dpayroll').checked=payroll(d);$('debtform').hidden=false;$('debtform').scrollIntoView()}if(a.dd!=null&&confirm('¿Eliminar obligación?'))commit({...state,debts:state.debts.filter((_,i)=>i!==+a.dd)});});
 function deleteTx(index){
  const movement=state.tx[index];
