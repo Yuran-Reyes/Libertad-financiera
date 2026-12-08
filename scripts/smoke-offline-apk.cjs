@@ -56,7 +56,7 @@ const path = require('node:path');
   await page.goto('https://appassets.androidplatform.net/index.html');
   await page.getByText('Tus finanzas en este teléfono',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Abrir ajustes'}).click();
-  await page.getByRole('button',{name:'Buscar actualización'}).click();
+  await page.getByRole('button',{name:'Actualizar app'}).click();
   assert.equal(await page.locator('#native-update-status').textContent(),'Versión 1.1.4 disponible.');
   await page.locator('nav [data-go="inicio"]').click();
   await page.getByRole('button',{name:'Actualizar a 1.1.4'}).click();

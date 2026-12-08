@@ -47,3 +47,7 @@ Desde 1.1.7, si Gmail rechaza el token al comprobar la cuenta (401), Android int
 Desde 1.1.8, los avisos BAC con asunto «Notificación Transacción SINPE MOVIL» también se reconocen como ingresos cuando el cuerpo confirma que la transferencia fue recibida y aplicada. Al actualizar, el APK vuelve a revisar los SINPE recientes de BAC.
 
 Desde 1.1.11, el botón **Actualizar a…** del tablero descarga y verifica el APK, y abre el instalador de Android. Si el sistema pide habilitar la instalación desde Libertad Financiera, la descarga continúa al volver. Android presenta su confirmación de instalación. El tablero también ofrece recuperar el plan desde un respaldo cuando en el teléfono faltan las deudas.
+
+Desde el APK base 1.1.12, **Actualizar app** descarga contenido firmado, lo guarda en almacenamiento privado y recarga el tablero dentro de la misma pantalla. El origen de los datos locales se conserva. El APK anterior necesita migrar una vez a esta base para obtener el nuevo actualizador. Los cambios en código nativo, permisos o servicios requieren una nueva base de Android.
+
+Para preparar una publicación de contenido, compilá un APK con las pantallas que querés publicar y ejecutá `android/build-content-update.sh APK BASE VERSION DESTINO` con las mismas variables de firma que usa `build-apk.sh`. Publicá el ZIP y el manifiesto generado en la rama de distribución. El manifiesto identifica una base compatible. La firma de los bytes y los metadatos dentro del ZIP se comprueban antes de cambiar la versión activa.

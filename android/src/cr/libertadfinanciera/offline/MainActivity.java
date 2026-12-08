@@ -96,7 +96,7 @@ public final class MainActivity extends Activity {
             if (pageReady && START.equals(web.getUrl())) web.evaluateJavascript(
                 "window.nativeUpdateStatus?.(" + org.json.JSONObject.quote(message) + "," +
                 org.json.JSONObject.quote(available) + ")", null);
-        });
+        }, () -> { pageReady = false; web.reload(); }, ASSETS);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
@@ -158,7 +158,8 @@ public final class MainActivity extends Activity {
             if (path.startsWith("/google/")) return readGoogle(uri);
             if (!ASSETS.containsKey(path)) return blocked();
             try {
-                return new WebResourceResponse(ASSETS.get(path), "UTF-8", getAssets().open("web" + path));
+                return new WebResourceResponse(ASSETS.get(path), "UTF-8", 200, "OK",
+                    Collections.singletonMap("Cache-Control", "no-store"), updates.read(path));
             } catch (IOException error) {
                 return blocked();
             }
@@ -167,6 +168,7 @@ public final class MainActivity extends Activity {
         @Override public void onPageFinished(WebView view, String url) {
             if (!START.equals(url)) return;
             pageReady = true;
+            web.evaluateJavascript("window.nativeContentVersion?.(" + org.json.JSONObject.quote(updates.currentVersion()) + ")", null);
             updates.check(false);
             if (googleToken != null || pendingGoogleError != null) {
                 dispatchGoogleState();
@@ -430,10 +432,6 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == ApkUpdates.INSTALL_PERMISSION) {
-            updates.resumeAfterPermission();
-            return;
-        }
         if (request == AUTHORIZE) {
             if (!waitingForGoogle) return;
             if (data == null) {
