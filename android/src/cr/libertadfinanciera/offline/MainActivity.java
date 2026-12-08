@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
+import com.google.android.gms.auth.api.identity.ClearTokenRequest;
 import com.google.android.gms.auth.api.identity.Identity;
 import com.google.android.gms.common.GoogleApiAvailability;
 import com.google.android.gms.common.ConnectionResult;
@@ -71,6 +72,7 @@ public final class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileSelection;
     private String pendingExport;
     private volatile String googleToken;
+    private boolean retriedRejectedToken;
     private volatile long tokenDeadline;
     private boolean authorizationInProgress;
     private int authorizationRequest;
@@ -203,7 +205,10 @@ public final class MainActivity extends Activity {
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) {
                 connection.disconnect();
-                if (status == 401) googleToken = null;
+                if (status == 401) runOnUiThread(() -> {
+                    if ("/google/gmail/users/me/profile".equals(uri.getPath())) renewRejectedToken(token);
+                    else if (token.equals(googleToken)) googleToken = null;
+                });
                 if (status == 401 || status == 403 || status == 404 || status == 429)
                     return apiError(status, "Google API");
                 return apiError(502, "Bad Gateway");
@@ -227,8 +232,26 @@ public final class MainActivity extends Activity {
             Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(new byte[0]));
     }
 
+    private void renewRejectedToken(String rejected) {
+        if (!rejected.equals(googleToken)) return;
+        googleToken = null;
+        if (retriedRejectedToken || authorizationInProgress) return;
+        retriedRejectedToken = true;
+        int request = ++authorizationRequest;
+        boolean includeSheet = sheetPermissionRequested;
+        authorizationInProgress = true;
+        Identity.getAuthorizationClient(this).clearToken(ClearTokenRequest.builder().setToken(rejected).build())
+            .addOnCompleteListener(result -> {
+                if (request != authorizationRequest) return;
+                authorizationInProgress = false;
+                if (result.isSuccessful()) authorize(false, includeSheet);
+                else authorizationFailed("No se pudo renovar el acceso a Gmail. Tocá Conectar Google.");
+            });
+    }
+
     private void authorize(boolean interactive, boolean includeSheet) {
         if (authorizationInProgress || !START.equals(web.getUrl())) return;
+        if (interactive) retriedRejectedToken = false;
         int availability = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this);
         if (availability != ConnectionResult.SUCCESS) {
             authorizationFailed("Los servicios de Google Play no están disponibles o requieren una actualización. Código " + availability + ".");
@@ -328,8 +351,10 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface public void rememberGoogle(boolean includeSheet) {
             runOnUiThread(() -> {
-                if (START.equals(web.getUrl()) && googleToken != null)
+                if (START.equals(web.getUrl()) && googleToken != null) {
+                    retriedRejectedToken = false;
                     getPreferences(MODE_PRIVATE).edit().putBoolean("syncEnabled", true).putBoolean("includeSheet", includeSheet).apply();
+                }
             });
         }
 

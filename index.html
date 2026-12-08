@@ -714,9 +714,19 @@ window.nativeGoogleReady=async sheet=>{
  const generation=++nativeSessionGeneration;
  try{
   const response=await fetch('/google/gmail/users/me/profile',{cache:'no-store'});
-  if(!response.ok)throw Error('No se pudo comprobar la cuenta de Google.');
+  if(!response.ok){
+   const hint={
+    401:'Gmail rechazó la sesión. Si no se restablece, tocá Conectar Google.',
+    403:'Gmail denegó la lectura. Revisá que Gmail API esté habilitada en el proyecto Android y que la cuenta tenga permiso de lectura.',
+    404:'Gmail no encontró un buzón para esta cuenta.',
+    429:'Gmail limitó temporalmente las consultas. Volvé a intentar en unos minutos.',
+    502:'Gmail devolvió un error temporal.',
+    503:'El teléfono no pudo comunicarse con Gmail. Revisá la conexión a internet.'
+   }[response.status]||'No se pudo comprobar la cuenta de Google.';
+   throw Error(hint+' (Gmail '+response.status+')');
+  }
   const account=(await response.json()).emailAddress;
-  if(typeof account!=='string'||!account)return;
+  if(typeof account!=='string'||!account)throw Error('Gmail no devolvió una cuenta válida.');
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(account.toLowerCase()));
   const fingerprint=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
   if(generation!==nativeSessionGeneration)return;
