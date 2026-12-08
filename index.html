@@ -715,7 +715,14 @@ window.nativeGoogleReady=async sheet=>{
  try{
   const response=await fetch('/google/gmail/users/me/profile',{cache:'no-store'});
   if(!response.ok){
-   const hint={
+   const reason=response.status===403?(await response.json().catch(()=>null))?.reason:'';
+   const detail={
+    api_disabled:'Gmail API está deshabilitada en el proyecto del cliente Android.',
+    scope:'Google no concedió el permiso de lectura de Gmail. Tocá Conectar Google para solicitarlo.',
+    policy:'Una política de la cuenta bloquea el acceso de la APK a Gmail.',
+    quota:'Gmail alcanzó el límite de consultas. Volvé a intentar más tarde.'
+   }[reason];
+   const hint=detail||{
     401:'Gmail rechazó la sesión. Si no se restablece, tocá Conectar Google.',
     403:'Gmail denegó la lectura. Revisá que Gmail API esté habilitada en el proyecto Android y que la cuenta tenga permiso de lectura.',
     404:'Gmail no encontró un buzón para esta cuenta.',

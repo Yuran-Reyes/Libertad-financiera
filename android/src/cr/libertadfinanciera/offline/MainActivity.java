@@ -204,13 +204,17 @@ public final class MainActivity extends Activity {
             connection.setRequestProperty("Accept", "application/json");
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) {
+                String reason = status == 403 ? googleDeniedReason(connection) : "";
                 connection.disconnect();
                 if (status == 401) runOnUiThread(() -> {
                     if ("/google/gmail/users/me/profile".equals(uri.getPath())) renewRejectedToken(token);
                     else if (token.equals(googleToken)) googleToken = null;
                 });
                 if (status == 401 || status == 403 || status == 404 || status == 429)
-                    return apiError(status, "Google API");
+                    return new WebResourceResponse("application/json", "UTF-8", status, "Google API",
+                        Collections.singletonMap("Cache-Control", "no-store"),
+                        new ByteArrayInputStream(("{\"reason\":" + org.json.JSONObject.quote(reason) + "}")
+                            .getBytes(StandardCharsets.UTF_8)));
                 return apiError(502, "Bad Gateway");
             }
             final HttpURLConnection request = connection;
@@ -225,6 +229,38 @@ public final class MainActivity extends Activity {
             if (connection != null) connection.disconnect();
             return apiError(503, "Unavailable");
         }
+    }
+
+    private String googleDeniedReason(HttpURLConnection connection) {
+        try (InputStream stream = connection.getErrorStream()) {
+            if (stream == null) return "";
+            byte[] buffer = new byte[8192];
+            int size = 0;
+            while (size < buffer.length) {
+                int read = stream.read(buffer, size, buffer.length - size);
+                if (read <= 0) break;
+                size += read;
+            }
+            org.json.JSONObject error = new org.json.JSONObject(
+                new String(buffer, 0, size, StandardCharsets.UTF_8)).optJSONObject("error");
+            if (error == null) return "";
+            for (String field : new String[]{"details", "errors"}) {
+                org.json.JSONArray reasons = error.optJSONArray(field);
+                for (int i = 0; reasons != null && i < reasons.length(); i++) {
+                    org.json.JSONObject entry = reasons.optJSONObject(i);
+                    if (entry == null) continue;
+                    switch (entry.optString("reason")) {
+                        case "SERVICE_DISABLED": case "accessNotConfigured": return "api_disabled";
+                        case "ACCESS_TOKEN_SCOPE_INSUFFICIENT": case "insufficientPermissions": return "scope";
+                        case "domainPolicy": case "ORG_RESTRICTION_VIOLATION": return "policy";
+                        case "rateLimitExceeded": case "userRateLimitExceeded": case "quotaExceeded": return "quota";
+                    }
+                }
+            }
+        } catch (IOException | org.json.JSONException ignored) {
+            // Keep the original HTTP status when Google provides no usable details.
+        }
+        return "";
     }
 
     private WebResourceResponse apiError(int status, String reason) {
