@@ -254,7 +254,9 @@ function renderDashboard(period, obligations){
  const row=(item,group)=>'<li class="alert-payment '+group+'"><div><b>'+esc(item.name||item.bank||'Pago')+'</b><small>'+
   (group==='undated'?'Sin fecha registrada':(!item.due?'Vencido · fecha por confirmar':item.due===today()?'Vence hoy':'Fecha: '+esc(displayDate(item.due))))+
   (item.kind==='debt'&&item.bank&&item.bank!==item.name?' · '+esc(item.bank):'')+
-  (item.statementAsOf?' · Cuota según corte del '+esc(displayDate(item.statementAsOf)):'')+'</small></div><div><b>'+money(item.amount??null,item.currency||'CRC')+'</b>'+
+  (item.statementAsOf?' · Cuota según corte del '+esc(displayDate(item.statementAsOf)):'')+'</small>'+
+  (item.paymentsPerMonth===2&&Number.isFinite(item.monthlyQuota)?'<small>Cuota por quincena: '+money(item.monthlyQuota/2,item.currency||'CRC')+'</small>':'')+
+  '</div><div><b>'+money(item.amount??null,item.currency||'CRC')+'</b>'+
   (item.kind==='debt'&&item.index>=0?'<button type="button" data-pay="'+item.index+'" data-due-payment="1" aria-label="Registrar pago de '+esc(item.name||item.bank||'la cuota')+'">Registrar pago</button>':
    item.index>=0?'<button type="button" data-paid="'+item.index+'">Marcar resuelto</button>':'')+'</div></li>';
  const section=(group,title,empty)=>'<div class="alert-group"><h3>'+title+' <span>'+alerts[group].length+'</span></h3>'+

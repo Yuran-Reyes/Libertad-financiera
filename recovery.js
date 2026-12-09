@@ -125,8 +125,16 @@ function restoreMissingPlan(current, backup) {
    pending.push(item);
   }else{
    const existing=pending[match];
-   const additions=Object.fromEntries(['amount','due','statementAsOf','currency'].filter(field=>
+   const additions=Object.fromEntries(['amount','due','statementAsOf','currency','monthlyQuota','paymentsPerMonth'].filter(field=>
     (existing[field]==null||existing[field]==='')&&item[field]!=null).map(field=>[field,item[field]]));
+   const correctingStatementQuota=item.id&&item.id===existing.id&&item.overdue===true&&
+    item.statementAsOf&&item.statementAsOf===existing.statementAsOf&&
+    Number.isFinite(item.monthlyQuota)&&existing.amount===item.monthlyQuota&&
+    item.paymentsPerMonth===2&&item.amount===null;
+   if(correctingStatementQuota){
+    additions.amount=null;
+    if(existing.due===existing.statementAsOf&&item.due===null)additions.due=null;
+   }
    if(Object.keys(additions).length)pending[match]={...existing,...additions};
   }
  }
