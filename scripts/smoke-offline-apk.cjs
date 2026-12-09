@@ -33,7 +33,7 @@ const path = require('node:path');
     listCalls++;
     assert.match(url.searchParams.get('q'),/^after:\d+ /);
     const incomingOnly=url.searchParams.get('q').endsWith('subject:SINPE');
-    return route.fulfill({json:{messages:incomingOnly?[{id:'def456'}]:[{id:'abc123'},{id:'def456'}]}});
+    return route.fulfill({json:{messages:incomingOnly?[{id:'def456'}]:[{id:'abc123'},{id:'def456'},{id:'fee456'}]}});
    }
    if(url.pathname==='/google/gmail/users/me/messages/abc123')return route.fulfill({json:{
     id:'abc123',internalDate:String(Date.now()-86400000),payload:{
@@ -47,6 +47,13 @@ const path = require('node:path');
      mimeType:'text/html',
      headers:[{name:'Subject',value:'Notificación Transacción SINPE MOVIL'},{name:'From',value:'avisos@baccredomatic.cr'},{name:'Authentication-Results',value:'mx.google.com; dmarc=pass header.from=baccredomatic.cr'}],
      body:{data:Buffer.from('<p>BAC le comunica que recibi&oacute; una transferencia SINPE MOVIL con el número de referencia 987654321012345 a su número de teléfono 7******1 por un monto de 2,500.00 Colones por concepto Prueba, la cual se aplicó correctamente el 07/12/2026 a las 11:30.</p>').toString('base64url')}
+    }
+   }});
+   if(url.pathname==='/google/gmail/users/me/messages/fee456')return route.fulfill({json:{
+    id:'fee456',internalDate:String(Date.now()-5000),payload:{
+     mimeType:'text/plain',
+     headers:[{name:'Subject',value:'Notificación Transacción SINPE MOVIL'},{name:'From',value:'avisos@baccredomatic.cr'},{name:'Authentication-Results',value:'mx.google.com; dmarc=pass header.from=baccredomatic.cr'}],
+     body:{data:Buffer.from('Envió una transferencia desde su cuenta por un monto de 1,000.00 Colones con el número de referencia 3456789 por concepto de Ejemplo saliente, la cual se aplicó correctamente el 07/12/2026 a las 12:30.').toString('base64url')}
     }
    }});
    const file=path.join(assets,url.pathname.slice(1));
@@ -79,7 +86,7 @@ const path = require('node:path');
   assert.equal(await page.evaluate(()=>JSON.parse(window.savedBackup).emergency.reportedAvailable),45000);
   await page.locator('#native-sync').click();
   await page.waitForFunction(()=>document.querySelector('#gmailstatus').textContent.includes('Última consulta'));
-  assert.match(await page.locator('#gmailstatus').textContent(),/2 correos encontrados.*2 nuevos guardados/);
+  assert.match(await page.locator('#gmailstatus').textContent(),/3 correos encontrados.*3 nuevos guardados/);
   const history=await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')));
   assert.equal(history.tx[1].type,'expense');
   assert.equal(history.tx[1].cashEffect,false);
@@ -90,12 +97,17 @@ const path = require('node:path');
   await page.locator('nav [data-go="inicio"]').click();
   await page.locator('[data-sinpe-add]').click();
   assert.equal(await page.locator('[data-sinpe-add]').count(),0);
-  assert.match(await page.locator('#cashsummary strong').textContent(),/47\s?500/);
+  await page.locator('nav [data-go="mov"]').click();
+  await page.getByRole('button',{name:'Por revisar',exact:true}).click();
+  await page.getByRole('button',{name:'Restar del disponible',exact:true}).click();
+  assert.equal(await page.locator('[data-sinpe-out]').count(),0);
+  await page.getByText(/Restado del disponible/).waitFor();
+  assert.match(await page.locator('#cashsummary strong').textContent(),/46\s?500/);
   await page.locator('#native-sync').click();
-  await page.waitForFunction(()=>document.querySelector('#gmailstatus').textContent.includes('2 ya guardados o descartados'));
+  await page.waitForFunction(()=>document.querySelector('#gmailstatus').textContent.includes('3 ya guardados o descartados'));
   assert.equal(await page.locator('#gmailclient').isVisible(),false);
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),3);
-  assert.match(await page.locator('#cashsummary strong').textContent(),/47\s?500/);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),4);
+  assert.match(await page.locator('#cashsummary strong').textContent(),/46\s?500/);
   const beforeReconnect=listCalls;
   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
   await page.waitForFunction(()=>document.querySelector('#native-sync').disabled===false);
@@ -106,7 +118,7 @@ const path = require('node:path');
   await page.locator('#backupfile').setInputFiles({name:'plan.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...backup,settings:{income:300000,living:120000},tx:[]}))});
   await page.getByRole('button',{name:'Recuperar datos del plan',exact:true}).click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).settings.income===300000);
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),3);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),4);
   profileStatus=401;
   await page.evaluate(()=>window.nativeGoogleReady(false));
   assert.match(await page.locator('#gmailstatus').textContent(),/Gmail 401/);
@@ -125,7 +137,7 @@ const path = require('node:path');
   profileAddress='different@example.test';
   await page.evaluate(()=>window.nativeGoogleReady(false));
   assert.match(await page.locator('#gmailstatus').textContent(),/misma cuenta/);
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),3);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('libertad-financiera-pwa-v1')).tx.length),4);
   assert.deepEqual(errors,[]);
   console.log('Activos del APK: primer inicio sin acceso externo, importación, recarga, consulta, exportación y autorización de Google simuladas.');
  } finally {
