@@ -127,3 +127,17 @@ function parseCoopecajaCollection(subject, body){
  return {amount:total/100,credits:creditCents/100,capitalSocial:capitalCents/100,currency:'CRC'};
 }
 if(typeof module!=='undefined')module.exports.parseCoopecajaCollection=parseCoopecajaCollection;
+
+function parseBnCardStatement(text){
+ const normalized=text.normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase();
+ const dueText=normalized.match(/FECHA LIMITE DE PAGO MINIMO\s*:?\s*(\d{2}\/\d{2}\/\d{4})/)?.[1];
+ const minimum=currency=>normalized.match(new RegExp('(?:^|\\n)[ \\t]*(?:(\\d{2}/\\d{2}/\\d{4})[ \\t]+)?PAGO MINIMO EN '+currency+'[ \\t]+([\\d,]+\\.\\d{2})\\b'));
+ const crc=minimum('COLONES'),usd=minimum('DOLARES');
+ const due=statementNumericDate(dueText||crc?.[1]);
+ if(!crc||!usd||!due||(!dueText&&!usd[1])||
+  [crc[1],usd[1]].some(date=>date&&statementNumericDate(date)!==due))return null;
+ const [minimumCRC,minimumUSD]=[crc[2],usd[2]].map(value=>Number(value.replaceAll(',','')));
+ if(![minimumCRC,minimumUSD].every(v=>Number.isFinite(v)&&v>=0))return null;
+ return {due,minimumCRC,minimumUSD};
+}
+if(typeof module!=='undefined')module.exports.parseBnCardStatement=parseBnCardStatement;

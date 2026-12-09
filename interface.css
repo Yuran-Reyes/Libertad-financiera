@@ -103,3 +103,6 @@ header {padding-top:14px}
 .payoff-list li {padding:6px 0;border-bottom:1px solid var(--line)}
 .payoff-list li small {display:block}
 .trim-row p {margin:4px 0 7px}
+#essential-spending {border-top:1px solid #c7ddcf;margin-top:12px;padding-top:10px}
+.essential-rows {display:grid;gap:5px}
+.essential-rows button {display:flex;justify-content:space-between;gap:8px;text-align:left;background:#f8fbfa}

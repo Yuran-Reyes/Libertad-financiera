@@ -144,3 +144,15 @@ function restoreMissingPlan(current, backup) {
  return {...current,settings,debts,emergency:pending.length===existingPending.length&&pending.every((item,index)=>item===existingPending[index])?current.emergency:{...current.emergency,pending}};
 }
 if (typeof module !== 'undefined') module.exports.restoreMissingPlan = restoreMissingPlan;
+
+function essentialSpendingClass(movement){
+ if(!['expense','credit'].includes(movement.type))return '';
+ const normalize=value=>String(value||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
+ const category=normalize(movement.category).trim();
+ const note=normalize(movement.note);
+ if(/^(casa|vivienda|alquiler|renta|hipoteca)$/.test(category)||/\b(?:plata (?:de|para) la casa|alquiler (?:de |para )?(?:la )?casa|cuota de vivienda)\b/.test(note))return 'casa';
+ if(/^(gasolina|combustible)$/.test(category)||/\b(?:gasolinera|gasolina|estacion de servicio|unopetrol)\b/.test(note))return 'gasolina';
+ if(/^(alimentacion|comida|supermercado|restaurantes?)$/.test(category)||/\b(?:supermercado|restaurant(?:e)?|hamburguesas?|pizza|pollo frito|taco bell|walmart|maxi pali)\b/.test(note))return 'comida';
+ return '';
+}
+if(typeof module!=='undefined')module.exports.essentialSpendingClass=essentialSpendingClass;

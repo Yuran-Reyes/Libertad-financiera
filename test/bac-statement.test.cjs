@@ -34,3 +34,10 @@ test('separa crédito y capital social de un aviso de cobro',()=>{
  assert.equal(parseCoopecajaCollection('Promoción',body),null);
  assert.equal(parseCoopecajaCollection('Gestión de Cobros',body.replace('2,000.20','2,00.20')),null);
 });
+
+test('lee el mínimo del BN en las dos monedas con un vencimiento común',()=>{
+ const {parseBnCardStatement}=require('../bac-statement.js');
+ const text='17/12/2026 Pago mínimo en colones 4,000.00 0.00\n17/12/2026 Pago mínimo en dólares 20.00 0.00';
+ assert.deepEqual(parseBnCardStatement(text),{due:'2026-12-17',minimumCRC:4000,minimumUSD:20});
+ assert.equal(parseBnCardStatement(text.replace('17/12/2026','18/12/2026')),null);
+});

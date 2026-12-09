@@ -26,6 +26,7 @@
 <div class="panel alerts-card"><h2>Alertas de pagos</h2><div id="calendar"></div></div>
 <div class="panel daily-card">
  <div id="dailysummary"></div>
+ <div id="essential-spending"></div>
  <details id="dailysettings"><summary>Fecha de ingreso y dinero por apartar</summary>
   <form id="dailyform">
    <label>¿Cuándo te entra dinero de nuevo?<input id="payday" type="date" required></label>
@@ -88,6 +89,18 @@ function card(label,val,cls=''){return '<div class="panel"><small>'+esc(label)+'
 function cashDelta(t,e){if(!t.cashEffect||!canAffectCash(t,e.date)||(e.cashIncludedIds||[]).includes(t.id))return 0;return ['income','pendingin'].includes(t.type)?t.amount:['expense','payment','saving','pendingout'].includes(t.type)?-t.amount:0}
 function cashNow(){const e=state.emergency;if(e.reportedAvailable==null)return null;const date=today();return e.reportedAvailable+sum(state.tx,t=>t.date<=date?cashDelta(t,e):0)}
 function upcoming(){return (Array.isArray(state.emergency.pending)?state.emergency.pending:[]).filter(p=>p.paid!==true&&p.verificationOnly!==true)}
+function renderEssentials(){
+ const date=today();
+ const items={'casa':'Casa','gasolina':'Gasolina','comida':'Comida'};
+ const eligible=state.tx.filter(t=>t.date.startsWith(date.slice(0,7))&&t.date<=date);
+ $('essential-spending').innerHTML='<p class="eyebrow">Gastos básicos registrados este mes</p><div class="essential-rows">'+
+  Object.entries(items).map(([key,label])=>{
+   const rows=eligible.filter(t=>essentialSpendingClass(t)===key);
+   const total=rows.length?paymentTotal({CRC:sum(rows.filter(t=>t.currency==='CRC'),t=>t.amount),
+    USD:sum(rows.filter(t=>t.currency==='USD'),t=>t.amount)}):'Sin registros';
+   return '<button data-essential-filter="'+key+'"><span>'+label+'</span><b>'+total+'</b></button>';
+  }).join('')+'</div>';
+}
 function renderDaily(cash,debts){
  const {payday,fx}=state.settings;
  const date=today();
@@ -213,8 +226,10 @@ function documentedPayments(){
  const imported=state.emergency.pending.filter(p=>p.verificationOnly===true&&!p.paid&&!(credix&&p.name.startsWith('Credix')))
   .map(p=>({id:p.id,name:p.name,due:p.due,crc:p.currency==='CRC'?p.amount:0,usd:p.currency==='USD'?p.amount:0,
    issuer:p.name.split(' · ')[0]}));
+ const bn=state.lenderReports?.BN;
+ const national=bn?[{id:'bn-tarjeta-'+bn.due,name:'Tarjeta BN',due:bn.due,crc:bn.minimumCRC,usd:bn.minimumUSD,issuer:'BN'}]:[];
  const current=credix?[{id:'credix-'+credix.cut,name:'Credix',due:credix.due,crc:credix.minimumCRC,usd:credix.minimumUSD,issuer:'Credix'}]:[];
- return [...cards,...imported,...current].filter(r=>r.id&&/^\d{4}-\d{2}-\d{2}$/.test(r.due)&&
+ return [...cards,...imported,...current,...national].filter(r=>r.id&&/^\d{4}-\d{2}-\d{2}$/.test(r.due)&&
   Number.isFinite(r.crc)&&Number.isFinite(r.usd)&&(r.crc>0||r.usd>0)&&!dismissed.includes(r.id)&&!matchesDebt(r.issuer,r.due))
   .map(r=>({...r,kind:'statement'}));
 }
@@ -244,6 +259,7 @@ function renderCardReports(){
 }
 function renderRecovery(s, cash, due){
  renderDaily(cash,s.ext);
+ renderEssentials();
  renderCardReports();
  const p=recoveryPlan(state.settings,s.ext,today());
  p.approaching=remainingReservations(state.settings,p.approaching,state.tx,today()).debts.filter(debt=>debt.minimum!==0);
@@ -331,11 +347,13 @@ $('assetslist').innerHTML=state.assets.map(a=>Array.isArray(a)?'<div class="entr
 $('planbody').innerHTML+='<div class="panel" id="debtcalendar"><h3>Calendario de pagos</h3>'+paymentCalendarForPlan()+due.map(p=>'<div class="entry"><div class="row"><b>'+esc(p.name)+'</b><b>'+money(p.amount)+'</b></div><small>'+esc(p.status)+'</small><button data-paid="'+state.emergency.pending.indexOf(p)+'">Marcar resuelto</button></div>').join('')+'<small>Marcar resuelto actualiza el calendario, no registra dinero ni modifica el capital.</small></div>';
 $('scenarios').innerHTML=s.ext.filter(d=>d.currency==='CRC'&&d.balance>0&&d.minimum>0).map(d=>'<label><input type="checkbox" data-sim="'+esc(d.id)+'" style="width:auto"> '+esc(d.bank)+' · '+esc(d.name)+' — '+money(d.balance)+' / '+money(d.minimum)+' al mes</label>').join('')||'<small>Sin deudas elegibles.</small>';scenario();$('counts').textContent=state.tx.length+' movimientos · '+state.debts.length+' obligaciones';}
 let txTypeFilter='expense';
+let txEssentialFilter='';
 function showMovements(filter, useMonth=false){
  go('mov');
  $('search').value='';
  $('txfilter').value=useMonth?'month':'all';
  txTypeFilter=filter;
+ txEssentialFilter='';
  renderTx();
 }
 function canReviewSinpeOut(t){
@@ -362,11 +380,11 @@ function renderTx(){
   button.setAttribute('aria-pressed',String(button.dataset.txFilter===txTypeFilter));
  });
  const rows=state.tx.map((t,i)=>({t,i})).filter(({t})=>
-  movementMatches(t,txTypeFilter,month)&&movementMatches(t,$('txfilter').value,month)&&
+  (!txEssentialFilter||essentialSpendingClass(t)===txEssentialFilter)&&movementMatches(t,txTypeFilter,month)&&movementMatches(t,$('txfilter').value,month)&&
   [t.note,t.category,t.date,names[t.type]].join(' ').toLocaleLowerCase('es-CR').includes(query)
  ).sort((a,b)=>b.t.date.localeCompare(a.t.date));
  const labels={expense:'Total de gastos',income:'Total de ingresos',payment:'Total de cuotas'};
- const heading=labels[txTypeFilter];
+ const heading=txEssentialFilter?({casa:'Casa',gasolina:'Gasolina',comida:'Comida'}[txEssentialFilter]):labels[txTypeFilter];
  const totals=['CRC','USD'].map(currency=>sum(rows.filter(({t})=>t.currency===currency),({t})=>t.amount));
  $('filtered-totals').hidden=!heading;
  $('filtered-totals').innerHTML=heading?'<span>'+heading+'</span><strong>'+money(totals[0])+'</strong>'+
@@ -464,6 +482,14 @@ $('cashsummary').addEventListener('click',event=>{
  }
 });
 document.body.addEventListener('click',event=>{
+ const button=event.target.closest('[data-essential-filter]');
+ if(!button)return;
+ $('month').value=today().slice(0,7);
+ showMovements('expense',true);
+ txEssentialFilter=button.dataset.essentialFilter;
+ renderTx();
+});
+document.body.addEventListener('click',event=>{
  const button=event.target.closest('[data-spend-search]');
  if(!button)return;
  $('month').value=today().slice(0,7);
@@ -514,7 +540,7 @@ document.body.addEventListener('click',event=>{
  $('backupfile').scrollIntoView({block:'center'});
  $('backupfile').focus({preventScroll:true});
 });
-document.body.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset;if(a.cash){go('inicio');$('cashpanel').hidden=false;$('cashnotice').textContent='';$('casherror').textContent='';$('cash').value='';b.setAttribute('aria-expanded','true');$('cash').focus();$('cashpanel').scrollIntoView({block:'nearest'})}if(a.review)showMovements('review');if(a.movement)showMovements(a.movement,a.movement!=='all');if(a.txFilter){txTypeFilter=a.txFilter;renderTx()}if(a.homeplan)go('plan');if(a.spending){go('plan');$('spendingreview').open=true;$('spendingreview').scrollIntoView()}if(a.due){go('plan');$('debtcalendar').scrollIntoView()}if(a.daily){go('inicio');$('dailysettings').open=true;$('dailysettings').scrollIntoView()}if(a.budget){go('plan');$('budgetpanel').open=true;$('budgetpanel').scrollIntoView();$('income').focus({preventScroll:true})}if(a.homedebts)go('deudas');if(a.paid!=null&&confirm('¿Confirmar que esta obligación ya está resuelta? Registre el pago por separado si corresponde.')){const p=state.emergency.pending.map((x,i)=>i===+a.paid?{...x,paid:true}:x);commit({...state,emergency:{...state.emergency,pending:p}})}if(a.pay!=null){const d=state.debts[+a.pay];openTx('payment');$('txcurrency').value=d.currency;$('txcat').value='Pago de deuda';$('txnote').value=d.bank+' · '+d.name;$('txdebt').value=d.id;$('txdue').checked=Boolean(a.duePayment&&d.due);$('txcash').checked=false;toast('Indique el capital únicamente si está confirmado.')}if(a.te!=null){const t=state.tx[+a.te];for(const [f,k] of Object.entries({txid:'id',txdate:'date',txtype:'type',txamount:'amount',txcurrency:'currency',txcat:'category',txnote:'note'}))$(f).value=t[k]??'';$('txcash').checked=!!t.cashEffect;$('txdebt').value=t.debtId||'';$('txprincipal').value=t.principalPaid??'';$('txdue').checked=Boolean(t.appliedDue);$('txinterest').value=t.interestPaid??'';$('txfees').value=t.feesPaid??'';paymentFields();$('txform').hidden=false;$('txform').scrollIntoView()}if(a.td!=null&&confirm('¿Eliminar movimiento?'))deleteTx(+a.td);if(a.de!=null){const d=state.debts[+a.de];for(const [f,k] of Object.entries({did:'id',dbank:'bank',dname:'name',dtype:'type',dcurrency:'currency',dbalance:'balance',dminimum:'minimum',dapr:'apr',dasof:'asof',ddue:'due',dstatus:'status',dnotes:'notes'}))$(f).value=d[k]??'';$('dpayroll').checked=payroll(d);$('debtform').hidden=false;$('debtform').scrollIntoView()}if(a.dd!=null&&confirm('¿Eliminar obligación?'))commit({...state,debts:state.debts.filter((_,i)=>i!==+a.dd)});});
+document.body.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset;if(a.cash){go('inicio');$('cashpanel').hidden=false;$('cashnotice').textContent='';$('casherror').textContent='';$('cash').value='';b.setAttribute('aria-expanded','true');$('cash').focus();$('cashpanel').scrollIntoView({block:'nearest'})}if(a.review)showMovements('review');if(a.movement)showMovements(a.movement,a.movement!=='all');if(a.txFilter){txTypeFilter=a.txFilter;txEssentialFilter='';renderTx()}if(a.homeplan)go('plan');if(a.spending){go('plan');$('spendingreview').open=true;$('spendingreview').scrollIntoView()}if(a.due){go('plan');$('debtcalendar').scrollIntoView()}if(a.daily){go('inicio');$('dailysettings').open=true;$('dailysettings').scrollIntoView()}if(a.budget){go('plan');$('budgetpanel').open=true;$('budgetpanel').scrollIntoView();$('income').focus({preventScroll:true})}if(a.homedebts)go('deudas');if(a.paid!=null&&confirm('¿Confirmar que esta obligación ya está resuelta? Registre el pago por separado si corresponde.')){const p=state.emergency.pending.map((x,i)=>i===+a.paid?{...x,paid:true}:x);commit({...state,emergency:{...state.emergency,pending:p}})}if(a.pay!=null){const d=state.debts[+a.pay];openTx('payment');$('txcurrency').value=d.currency;$('txcat').value='Pago de deuda';$('txnote').value=d.bank+' · '+d.name;$('txdebt').value=d.id;$('txdue').checked=Boolean(a.duePayment&&d.due);$('txcash').checked=false;toast('Indique el capital únicamente si está confirmado.')}if(a.te!=null){const t=state.tx[+a.te];for(const [f,k] of Object.entries({txid:'id',txdate:'date',txtype:'type',txamount:'amount',txcurrency:'currency',txcat:'category',txnote:'note'}))$(f).value=t[k]??'';$('txcash').checked=!!t.cashEffect;$('txdebt').value=t.debtId||'';$('txprincipal').value=t.principalPaid??'';$('txdue').checked=Boolean(t.appliedDue);$('txinterest').value=t.interestPaid??'';$('txfees').value=t.feesPaid??'';paymentFields();$('txform').hidden=false;$('txform').scrollIntoView()}if(a.td!=null&&confirm('¿Eliminar movimiento?'))deleteTx(+a.td);if(a.de!=null){const d=state.debts[+a.de];for(const [f,k] of Object.entries({did:'id',dbank:'bank',dname:'name',dtype:'type',dcurrency:'currency',dbalance:'balance',dminimum:'minimum',dapr:'apr',dasof:'asof',ddue:'due',dstatus:'status',dnotes:'notes'}))$(f).value=d[k]??'';$('dpayroll').checked=payroll(d);$('debtform').hidden=false;$('debtform').scrollIntoView()}if(a.dd!=null&&confirm('¿Eliminar obligación?'))commit({...state,debts:state.debts.filter((_,i)=>i!==+a.dd)});});
 function deleteTx(index){
  const movement=state.tx[index];
  if(!movement)return;
@@ -920,9 +946,9 @@ async function readCoopecajaCollection(){
 }
 
 async function readLenderStatements(){
- if(!window.LibertadAndroid||state.lenderDetailsDiscovery===today())return;
+ if(!window.LibertadAndroid||state.lenderCalendarDiscovery===today())return;
  const session=nativeSessionGeneration;
- const lenders=[['Coopecaja','coopecaja.fi.cr',parseCoopecajaStatement],['Credix','credix.com',parseCredixStatement]];
+ const lenders=[['Coopecaja','coopecaja.fi.cr',parseCoopecajaStatement],['Credix','credix.com',parseCredixStatement],['BN','bncr.fi.cr',parseBnCardStatement]];
  const results={};
  for(const [name,domain,parse] of lenders){
   try{
@@ -940,7 +966,7 @@ async function readLenderStatements(){
      try{
       const bytes=Uint8Array.from(atob(attachment.data.replace(/-/g,'+').replace(/_/g,'/')),ch=>ch.charCodeAt(0));
       const report=await readBacStatement(bytes,parse);
-      if(report&&(!results[name]||report.cut>results[name].cut))results[name]=report;
+      if(report&&(!results[name]||(report.cut||report.due)>(results[name].cut||results[name].due)))results[name]=report;
      }catch(error){
       if(error.name!=='PasswordException'&&error.name!=='InvalidPDFException')throw error;
      }
@@ -955,7 +981,7 @@ async function readLenderStatements(){
  const previous=state.lenderReports||{};
  const lenderReports={...previous};
  for(const [name,report] of Object.entries(results)){
-  if(!previous[name]||report.cut>=previous[name].cut)lenderReports[name]=report;
+  if(!previous[name]||(report.cut||report.due)>=(previous[name].cut||previous[name].due))lenderReports[name]=report;
  }
  const loan=lenderReports.Coopecaja;
  const matching=state.emergency.pending.filter(p=>/^coo?pecaja$/i.test(String(p.name).trim())&&p.overdue===true&&p.paid!==true);
@@ -965,7 +991,7 @@ async function readLenderStatements(){
   return {...p,monthlyQuota:loan.amount,currency:loan.currency,
    ...(monthlyWasImported?{amount:null,due:p.due===loan.due?null:p.due}:{})};
  }):state.emergency.pending;
- commit({...state,lenderDetailsDiscovery:today(),lenderReports,emergency:{...state.emergency,pending}});
+ commit({...state,lenderCalendarDiscovery:today(),lenderReports,emergency:{...state.emergency,pending}});
 }
 
 async function readGmailNotices(query){let next='',all=[],pages=0;do{const q=new URLSearchParams({q:query,maxResults:'100'});if(next)q.set('pageToken',next);const list=await gmailApi('messages?'+q);all.push(...(list.messages||[]));next=list.nextPageToken||'';pages++}while(next&&pages<3);const rows=[],docs=[];for(let i=0;i<all.length;i+=8){const batch=await Promise.all(all.slice(i,i+8).map(m=>gmailApi('messages/'+encodeURIComponent(m.id)+'?format=full')));for(const m of batch){const p=m.payload||{},h=Object.fromEntries((p.headers||[]).map(x=>[x.name.toLowerCase(),x.value])),sub=h.subject||'',from=h.from||'',date=costaRicaDate(Number(m.internalDate));const parts=gmailParts(p),files=parts.filter(x=>x.filename&&/\.pdf$/i.test(x.filename)).map(x=>x.filename);if(files.length&&/estado de cuenta|colilla|comprobante de pago/i.test(sub))docs.push({id:m.id,subject:sub,date,files});const t=gmailParse(sub,from,gmailText(p),m.id,date,gmailAuthenticated(p.headers||[],'authentication-results'));if(t&&!rows.some(x=>x.id===t.id))rows.push({...t,sourceReceived:Number(m.internalDate)})}}return {all,next,rows,docs}}
