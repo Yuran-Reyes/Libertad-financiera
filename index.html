@@ -165,10 +165,19 @@ function statementAlerts(){
  const imported=state.emergency.pending.filter(item=>item.verificationOnly===true&&item.paid!==true)
   .map(item=>({name:item.name,due:item.due,minimum:money(item.amount,item.currency),
    full:item.fullAmount==null?'':money(item.fullAmount,item.currency)}));
- const rows=[...bac,...imported].map(r=>
+ const lender=state.lenderReports||{};
+ const coope=lender.Coopecaja;
+ const credix=lender.Credix;
+ const overdueCoope=state.emergency.pending.some(p=>/^coo?pecaja$/i.test(String(p.name).trim())&&p.overdue===true&&!p.paid);
+ const documented=[
+  ...(coope&&!overdueCoope?[{name:'Coopecaja',due:coope.due,minimum:money(coope.amount,coope.currency),amountLabel:'Cuota informada'}]:[]),
+  ...(credix?[{name:'Credix',due:credix.due,minimum:money(credix.minimumCRC)+' · '+money(credix.minimumUSD,'USD'),
+   full:money(credix.fullCRC)+' · '+money(credix.fullUSD,'USD')}]:[])
+ ];
+ const rows=[...bac,...imported.filter(r=>!(credix&&r.name.startsWith('Credix'))),...documented].map(r=>
   '<li class="alert-payment"><div><b>'+esc(r.name)+
   '</b><small>Fecha límite: '+esc(displayDate(r.due))+' · Pago por verificar</small></div><div>'+
-  '<small>Mínimo al corte</small><b>'+r.minimum+'</b>'+
+  '<small>'+(r.amountLabel||'Mínimo al corte')+'</small><b>'+r.minimum+'</b>'+
   (r.full?'<small>De contado: '+r.full+'</small>':'')+'</div></li>');
  return rows.length?'<div class="alert-group"><h3>Pagos según estado de cuenta</h3><ul>'+rows.join('')+'</ul>'+
   (bac.length?'<button data-card-reports="1">Ver estados BAC</button>':'')+'</div>':'';
@@ -255,7 +264,10 @@ function renderDashboard(period, obligations){
   (group==='undated'?'Sin fecha registrada':(!item.due?'Vencido · fecha por confirmar':item.due===today()?'Vence hoy':'Fecha: '+esc(displayDate(item.due))))+
   (item.kind==='debt'&&item.bank&&item.bank!==item.name?' · '+esc(item.bank):'')+
   (item.statementAsOf?' · Cuota según corte del '+esc(displayDate(item.statementAsOf)):'')+'</small>'+
-  (item.paymentsPerMonth===2&&Number.isFinite(item.monthlyQuota)?'<small>Cuota por quincena: '+money(item.monthlyQuota/2,item.currency||'CRC')+'</small>':'')+
+  (Number.isFinite(item.monthlyQuota)?'<small>Cuota '+(item.paymentsPerMonth===2?'por quincena: '+money(item.monthlyQuota/2,item.currency||'CRC'):
+   'informada: '+money(item.monthlyQuota,item.currency||'CRC'))+'</small>':'')+
+  (item.kind==='commitment'&&item.index>=0&&Number.isFinite(item.monthlyQuota)&&!item.paymentsPerMonth?
+   '<button data-quincenal="'+item.index+'">Cobro quincenal</button>':'')+
   '</div><div><b>'+money(item.amount??null,item.currency||'CRC')+'</b>'+
   (item.kind==='debt'&&item.index>=0?'<button type="button" data-pay="'+item.index+'" data-due-payment="1" aria-label="Registrar pago de '+esc(item.name||item.bank||'la cuota')+'">Registrar pago</button>':
    item.index>=0?'<button type="button" data-paid="'+item.index+'">Marcar resuelto</button>':'')+'</div></li>';
@@ -415,6 +427,14 @@ $('cashsummary').addEventListener('click',event=>{
   const e=state.emergency;
   commit({...state,emergency:{...e,cashIncludedIds:[...(e.cashIncludedIds||[]),movement.id]}});
  }
+});
+document.body.addEventListener('click',event=>{
+ const button=event.target.closest('[data-quincenal]');
+ if(!button)return;
+ const index=Number(button.dataset.quincenal);
+ const e=state.emergency;
+ if(!Number.isFinite(e.pending[index]?.monthlyQuota))return;
+ commit({...state,emergency:{...e,pending:e.pending.map((item,i)=>i===index?{...item,paymentsPerMonth:2}:item)}});
 });
 document.body.addEventListener('click',event=>{
  if(!event.target.closest('[data-card-reports]'))return;
@@ -797,6 +817,62 @@ async function readRecentBacReports(){
    ...(entries.length===remaining.length?{bacStatementDiscovery:today()}:{})});
  }
 }
+function authenticatedLender(payload,domain){
+ const headers=Object.fromEntries((payload?.headers||[]).map(h=>[h.name.toLowerCase(),h.value]));
+ const from=(headers.from?.match(/<([^<>]+)>\s*$/)?.[1]||headers.from||'').trim();
+ const dmarc=(headers['authentication-results']||'').match(/^mx\.google\.com;[\s\S]*?\bdmarc=pass\b[^;]*\bheader\.from=([a-z0-9.-]+)(?:\s|;|$)/i);
+ return from.split('@').length===2&&from.split('@')[1].toLowerCase()===domain&&dmarc?.[1].toLowerCase()===domain;
+}
+
+async function readLenderStatements(){
+ if(!window.LibertadAndroid||state.lenderStatementDiscovery===today())return;
+ const session=nativeSessionGeneration;
+ const lenders=[['Coopecaja','coopecaja.fi.cr',parseCoopecajaStatement],['Credix','credix.com',parseCredixStatement]];
+ const results={};
+ for(const [name,domain,parse] of lenders){
+  try{
+   const after=gmailCostaRicaAfter(gmailHistoryStart(today(),90));
+   const query=new URLSearchParams({q:'after:'+after+' -in:spam -in:trash from:('+domain+') subject:"estado de cuenta" has:attachment filename:pdf',maxResults:'4'});
+   const list=await gmailApi('messages?'+query);
+   for(const m of list.messages||[]){
+    if(!/^[a-f0-9]+$/i.test(m.id))continue;
+    const msg=await gmailApi('messages/'+encodeURIComponent(m.id)+'?format=full');
+    if(!authenticatedLender(msg.payload,domain))continue;
+    for(const part of gmailParts(msg.payload).filter(v=>/\.pdf$/i.test(v.filename||'')&&v.body?.size<=1500000).slice(0,3)){
+     const attachment=part.body.data?part.body:part.body.attachmentId?
+      await gmailApi('messages/'+encodeURIComponent(m.id)+'/attachments/'+encodeURIComponent(part.body.attachmentId)):null;
+     if(!attachment?.data)continue;
+     try{
+      const bytes=Uint8Array.from(atob(attachment.data.replace(/-/g,'+').replace(/_/g,'/')),ch=>ch.charCodeAt(0));
+      const report=await readBacStatement(bytes,parse);
+      if(report&&(!results[name]||report.cut>results[name].cut))results[name]=report;
+     }catch(error){
+      if(error.name!=='PasswordException'&&error.name!=='InvalidPDFException')throw error;
+     }
+    }
+   }
+  }catch{
+   // Network errors leave discovery eligible for the next synchronization.
+   return;
+  }
+ }
+ if(session!==nativeSessionGeneration)return;
+ const previous=state.lenderReports||{};
+ const lenderReports={...previous};
+ for(const [name,report] of Object.entries(results)){
+  if(!previous[name]||report.cut>=previous[name].cut)lenderReports[name]=report;
+ }
+ const loan=lenderReports.Coopecaja;
+ const matching=state.emergency.pending.filter(p=>/^coo?pecaja$/i.test(String(p.name).trim())&&p.overdue===true&&p.paid!==true);
+ const pending=loan&&matching.length===1?state.emergency.pending.map(p=>{
+  if(p!==matching[0])return p;
+  const monthlyWasImported=p.statementAsOf===loan.cut&&p.amount===loan.amount;
+  return {...p,monthlyQuota:loan.amount,currency:loan.currency,
+   ...(monthlyWasImported?{amount:null,due:p.due===loan.due?null:p.due}:{})};
+ }):state.emergency.pending;
+ commit({...state,lenderStatementDiscovery:today(),lenderReports,emergency:{...state.emergency,pending}});
+}
+
 async function readGmailNotices(query){let next='',all=[],pages=0;do{const q=new URLSearchParams({q:query,maxResults:'100'});if(next)q.set('pageToken',next);const list=await gmailApi('messages?'+q);all.push(...(list.messages||[]));next=list.nextPageToken||'';pages++}while(next&&pages<3);const rows=[],docs=[];for(let i=0;i<all.length;i+=8){const batch=await Promise.all(all.slice(i,i+8).map(m=>gmailApi('messages/'+encodeURIComponent(m.id)+'?format=full')));for(const m of batch){const p=m.payload||{},h=Object.fromEntries((p.headers||[]).map(x=>[x.name.toLowerCase(),x.value])),sub=h.subject||'',from=h.from||'',date=costaRicaDate(Number(m.internalDate));const parts=gmailParts(p),files=parts.filter(x=>x.filename&&/\.pdf$/i.test(x.filename)).map(x=>x.filename);if(files.length&&/estado de cuenta|colilla|comprobante de pago/i.test(sub))docs.push({id:m.id,subject:sub,date,files});const t=gmailParse(sub,from,gmailText(p),m.id,date,gmailAuthenticated(p.headers||[],'authentication-results'));if(t&&!rows.some(x=>x.id===t.id))rows.push({...t,sourceReceived:Number(m.internalDate)})}}return {all,next,rows,docs}}
 async function gmailSync(){if(gmailBusy)return;const session=nativeSessionGeneration;gmailBusy=true;gmailControls();gmailStatus('Consultando avisos y estados de cuenta…');try{if(cloudId&&cloudGranted&&!window.LibertadAndroid){
  const rows=await cloudRead();
@@ -833,7 +909,7 @@ async function gmailSync(){if(gmailBusy)return;const session=nativeSessionGenera
   for(const notice of incoming)if(!rows.some(t=>t.id===notice.id))rows.push(notice);
   incomingBackfillComplete=!backfill.next;
  }
- if(session!==nativeSessionGeneration)return;gmailRows=rows;gmailDocs=docs;const existing=rows.filter(gmailDuplicate).length;const added=gmailAutoApply(rows,!next,{recoverHistory:Boolean(window.LibertadAndroid)});await readRecentBacReports();if(session!==nativeSessionGeneration)return;
+ if(session!==nativeSessionGeneration)return;gmailRows=rows;gmailDocs=docs;const existing=rows.filter(gmailDuplicate).length;const added=gmailAutoApply(rows,!next,{recoverHistory:Boolean(window.LibertadAndroid)});await readRecentBacReports();await readLenderStatements();if(session!==nativeSessionGeneration)return;
  if(!next&&incomingBackfillComplete&&$('gmailauto').checked&&rows.filter(t=>t.sinpeIn).every(t=>gmailDuplicate(t)||gmailPossible(t)))
   commit({...state,bacIncomingSubjectBackfill:true});
  if(window.LibertadAndroid&&!next&&start===$('gmailstart').value&&$('gmailauto').checked){

@@ -40,7 +40,7 @@ function pdfTextRows(items) {
   row.sort((a,b)=>a.transform[4]-b.transform[4]).map(item=>item.str).join(' ')).join('\n');
 }
 
-async function readBacStatement(data) {
+async function readBacStatement(data, parse=parseBacCardStatement) {
  const pdfjs = await import('./vendor/pdfjs/pdf.min.mjs');
  pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.mjs',location.href).href;
  const task = pdfjs.getDocument({data,isEvalSupported:false,isOffscreenCanvasSupported:false});
@@ -51,7 +51,7 @@ async function readBacStatement(data) {
    const page = await pdf.getPage(number);
    pages.push(pdfTextRows((await page.getTextContent()).items));
   }
-  return parseBacCardStatement(pages.join('\n'));
+  return parse(pages.join('\n'));
  } finally {
   await task.destroy();
  }
@@ -74,3 +74,39 @@ function latestBacCardReports(entries) {
 }
 
 if(typeof module!=='undefined')module.exports.latestBacCardReports=latestBacCardReports;
+
+function statementNumericDate(value){
+ const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value??'');
+ if(!m)return null;
+ const date=m[3]+'-'+m[2]+'-'+m[1];
+ const instant=Date.parse(date+'T00:00:00Z');
+ return Number.isFinite(instant)&&new Date(instant).toISOString().slice(0,10)===date?date:null;
+}
+
+function parseCoopecajaStatement(text){
+ const normalized=text.normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase();
+ const cut=statementNumericDate(normalized.match(/FECHA DE CORTE:\s*(\d{2}\/\d{2}\/\d{4})/)?.[1]);
+ const rows=normalized.split('\n').map(line=>line.trim()).filter(Boolean);
+ const header=rows.findIndex(line=>/MONTO TOTAL DEL.*MONTO DE.*TASA NOMINAL.*SALDO ACTUAL/.test(line));
+ const schedule=rows.findIndex(line=>/CUOTA EN TRANSITO.*FECHA DE.*FECHA DEL PROXIMO/.test(line));
+ if(!cut||header<0||schedule<0||!rows.slice(header,header+3).some(line=>/LA CUOTA/.test(line)))return null;
+ const terms=rows.slice(header+1,header+5).find(line=>/^\d[\d,]*\.\d{2}\s+\d[\d,]*\.\d{2}\s+\d+\.\d{2}\s*%/.test(line));
+ const amount=Number(terms?.split(/\s+/)[1]?.replaceAll(',',''));
+ const scheduleLine=rows.slice(schedule+1,schedule+5).find(line=>(line.match(/\d{2}\/\d{2}\/\d{4}/g)||[]).length===2);
+ const due=statementNumericDate(scheduleLine?.match(/\d{2}\/\d{2}\/\d{4}/g)?.[1]);
+ const currency=/MONEDA DEL[\s\S]{0,600}\bCOL\b/.test(normalized)?'CRC':null;
+ if(!due||!currency||!Number.isFinite(amount)||amount<=0)return null;
+ return {cut,due,amount,currency};
+}
+
+function parseCredixStatement(text){
+ const normalized=text.normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase();
+ const cut=statementNumericDate(normalized.match(/FECHA DE CORTE\s*:?[ \t]*(\d{2}\/\d{2}\/\d{4})/)?.[1]);
+ const due=statementNumericDate(normalized.match(/FECHA (?:Y HORA )?LIMITE DE PAGO MINIMO\s*:?[ \t]*(\d{2}\/\d{2}\/\d{4})/)?.[1]);
+ const row=normalized.match(/TOTAL PAGO MINIMO\*?\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})\s+TOTAL PAGO DE CONTADO\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})/);
+ if(!cut||!due||due<cut||!row)return null;
+ const [minimumCRC,minimumUSD,fullCRC,fullUSD]=row.slice(1).map(v=>Number(v.replaceAll('.','').replace(',','.')));
+ if(![minimumCRC,minimumUSD,fullCRC,fullUSD].every(Number.isFinite))return null;
+ return {cut,due,minimumCRC,minimumUSD,fullCRC,fullUSD};
+}
+if(typeof module!=='undefined')Object.assign(module.exports,{parseCoopecajaStatement,parseCredixStatement});
