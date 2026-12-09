@@ -27,3 +27,20 @@ function movementMatches(movement, filter, month) {
 }
 
 if(typeof module!=='undefined') module.exports={dashboardPayments,movementMatches};
+
+function quarterPaymentPlan(groups, payday) {
+ const scheduled=groups.next.filter(item=>!payday||item.due<=payday);
+ const due=[...groups.overdue,...scheduled];
+ const totals={CRC:0,USD:0};
+ for(const item of due){
+  if(item.kind==='statement'){
+   totals.CRC+=item.crc;
+   totals.USD+=item.usd;
+  }else if(Number.isFinite(item.amount)){
+   totals[item.currency==='USD'?'USD':'CRC']+=item.amount;
+  }
+ }
+ return {totals,unknown:due.some(item=>item.kind!=='statement'&&!Number.isFinite(item.amount))||groups.undated.length>0};
+}
+
+if(typeof module!=='undefined')module.exports.quarterPaymentPlan=quarterPaymentPlan;

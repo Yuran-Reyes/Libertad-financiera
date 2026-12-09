@@ -31,3 +31,14 @@ test('un atraso informado permanece visible con importe y fecha pendientes', () 
  assert.equal(alerts.overdue[0].amount,null);
  assert.equal(alerts.undated.length,0);
 });
+
+test('la reserva conserva cada moneda y señala los atrasos sin importe', () => {
+ const {quarterPaymentPlan}=require('../dashboard');
+ const groups={
+  overdue:[{kind:'commitment',amount:null}],
+  next:[{kind:'statement',due:'2026-12-16',crc:1500,usd:10},{kind:'debt',due:'2026-12-20',amount:900,currency:'CRC'}],
+  undated:[]
+ };
+ assert.deepEqual(quarterPaymentPlan(groups,'2026-12-17'),{totals:{CRC:1500,USD:10},unknown:true});
+ assert.deepEqual(quarterPaymentPlan(groups,null),{totals:{CRC:2400,USD:10},unknown:true});
+});
