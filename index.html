@@ -138,7 +138,8 @@ function renderExitPlan(monthly, cash, due, horizon){
  const urgent=overdue[0];
  const step=urgent?['Atendé primero '+(urgent.name||urgent.bank||'el pago vencido'),
   urgent.amount==null?'Confirmá el monto para ponerte al día con la entidad y marcá el pago resuelto cuando lo hagás.':
-   'Atraso registrado: '+money(urgent.amount,urgent.currency||'CRC')+'. Confirmá el monto actual con la entidad.',
+   (urgent.collectionDate?'Cobro informado el '+displayDate(urgent.collectionDate)+': '+money(urgent.amount,urgent.currency)+'.':
+    'Atraso registrado: '+money(urgent.amount,urgent.currency||'CRC')+'.'),
   'data-alerts','Ver pagos vencidos']:decision.stage==='debt'?[
   'Siguiente deuda: '+(decision.focus.name||decision.focus.bank),
   'Es la tasa más alta registrada ('+decision.focus.apr+' % anual). Tu presupuesto deja hasta '+money(decision.amount)+' para un abono adicional según tu presupuesto y disponible hasta el próximo ingreso. Confirmá en la entidad cuánto se aplicaría a capital.',
@@ -263,14 +264,15 @@ function renderDashboard(period, obligations){
   '<li class="alert-payment '+group+'"><div><b>'+esc(item.name||item.bank||'Pago')+'</b><small>'+
   (group==='undated'?'Sin fecha registrada':(!item.due?'Vencido · fecha por confirmar':item.due===today()?'Vence hoy':'Fecha: '+esc(displayDate(item.due))))+
   (item.kind==='debt'&&item.bank&&item.bank!==item.name?' · '+esc(item.bank):'')+
-  (item.statementAsOf?' · Cuota según corte del '+esc(displayDate(item.statementAsOf)):'')+'</small>'+
+  '</small>'+
+  (item.collectionDate?'<small>Cobro del '+esc(displayDate(item.collectionDate))+'</small><small>Créditos '+money(item.collectionCredits)+' · Capital social '+money(item.collectionCapitalSocial)+'</small>':'')+
   (Number.isFinite(item.monthlyQuota)?'<small>Cuota '+(item.paymentsPerMonth===2?'por quincena: '+money(item.monthlyQuota/2,item.currency||'CRC'):
    'informada: '+money(item.monthlyQuota,item.currency||'CRC'))+'</small>':'')+
   (item.kind==='commitment'&&item.index>=0&&Number.isFinite(item.monthlyQuota)&&!item.paymentsPerMonth?
    '<button data-quincenal="'+item.index+'">Cobro quincenal</button>':'')+
   '</div><div><b>'+money(item.amount??null,item.currency||'CRC')+'</b>'+
   (item.kind==='debt'&&item.index>=0?'<button type="button" data-pay="'+item.index+'" data-due-payment="1" aria-label="Registrar pago de '+esc(item.name||item.bank||'la cuota')+'">Registrar pago</button>':
-   item.index>=0?((item.amount==null&&item.overdue?'<button data-arrears="'+item.index+'">Confirmar monto vencido</button>':'')+'<button type="button" data-paid="'+item.index+'">Marcar resuelto</button>'):'')+'</div></li>';
+   item.index>=0?((item.overdue?'<button data-arrears="'+item.index+'">'+(item.amount==null?'Confirmar monto':'Actualizar monto')+'</button>':'')+'<button type="button" data-paid="'+item.index+'">Marcar resuelto</button>'):'')+'</div></li>';
  const section=(group,title,empty)=>'<div class="alert-group"><h3>'+title+' <span>'+alerts[group].length+'</span></h3>'+
   (alerts[group].length?'<ul>'+alerts[group].map(item=>row(item,group)).join('')+'</ul>':'<p class="muted">'+empty+'</p>')+'</div>';
  const missingPlan=window.LibertadAndroid&&!state.debts.length&&!state.emergency.pending.length&&!alerts.next.length&&!alerts.verify.length;
@@ -463,7 +465,7 @@ document.body.addEventListener('click',event=>{
  if(reply===null)return;
  const value=parseConfirmedBalance(reply);
  if(!(value>0))return toast('Ingresá el monto confirmado por la entidad.');
- commit({...state,emergency:{...e,pending:e.pending.map((p,i)=>i===index?{...p,amount:value,arrearsConfirmed:true}:p)}});
+ commit({...state,emergency:{...e,pending:e.pending.map((p,i)=>i===index?{...p,amount:value,arrearsConfirmed:true,collectionReceived:undefined,collectionDate:undefined,collectionCredits:undefined,collectionCapitalSocial:undefined}:p)}});
 });
 document.body.addEventListener('click',event=>{
  const button=event.target.closest('[data-quincenal]');
@@ -862,6 +864,39 @@ function authenticatedLender(payload,domain){
  return from.split('@').length===2&&from.split('@')[1].toLowerCase()===domain&&dmarc?.[1].toLowerCase()===domain;
 }
 
+async function readCoopecajaCollection(){
+ if(!window.LibertadAndroid||Date.now()-(state.coopeCollectionCheckedAt||0)<15*60000)return;
+ const session=nativeSessionGeneration;
+ const domain='coopecaja.fi.cr';
+ const after=gmailCostaRicaAfter(gmailHistoryStart(today(),45));
+ const query=new URLSearchParams({q:'after:'+after+' -in:spam -in:trash from:('+domain+') {subject:cobro subject:cobros subject:"gestión de cobro"}',maxResults:'10'});
+ let latest=null;
+ try{
+  const list=await gmailApi('messages?'+query);
+  for(const m of list.messages||[]){
+   if(!/^[a-f0-9]+$/i.test(m.id))continue;
+   const msg=await gmailApi('messages/'+encodeURIComponent(m.id)+'?format=full');
+   const payload=msg.payload;
+   if(!payload||!authenticatedLender(payload,domain))continue;
+   const subject=(payload.headers||[]).find(h=>h.name.toLowerCase()==='subject')?.value||'';
+   const parsed=parseCoopecajaCollection(subject,gmailText(payload));
+   const received=Number(msg.internalDate);
+   if(parsed&&Number.isFinite(received)&&received>0&&received>(latest?.received||0))latest={...parsed,received,date:costaRicaDate(received)};
+  }
+ }catch{
+  return;
+ }
+ if(session!==nativeSessionGeneration)return;
+ const e=state.emergency;
+ const matches=e.pending.filter(p=>/^coo?pecaja$/i.test(String(p.name).trim())&&p.overdue===true&&p.paid!==true);
+ const pending=latest&&matches.length===1?e.pending.map(p=>{
+  if(p!==matches[0]||latest.received<=(p.collectionReceived||0)||p.arrearsConfirmed&&!p.collectionReceived)return p;
+  return {...p,amount:latest.amount,currency:latest.currency,collectionReceived:latest.received,
+   collectionDate:latest.date,collectionCredits:latest.credits,collectionCapitalSocial:latest.capitalSocial};
+ }):e.pending;
+ commit({...state,coopeCollectionCheckedAt:Date.now(),emergency:{...e,pending}});
+}
+
 async function readLenderStatements(){
  if(!window.LibertadAndroid||state.lenderStatementDiscovery===today())return;
  const session=nativeSessionGeneration;
@@ -947,7 +982,7 @@ async function gmailSync(){if(gmailBusy)return;const session=nativeSessionGenera
   for(const notice of incoming)if(!rows.some(t=>t.id===notice.id))rows.push(notice);
   incomingBackfillComplete=!backfill.next;
  }
- if(session!==nativeSessionGeneration)return;gmailRows=rows;gmailDocs=docs;const existing=rows.filter(gmailDuplicate).length;const added=gmailAutoApply(rows,!next,{recoverHistory:Boolean(window.LibertadAndroid)});await readRecentBacReports();await readLenderStatements();if(session!==nativeSessionGeneration)return;
+ if(session!==nativeSessionGeneration)return;gmailRows=rows;gmailDocs=docs;const existing=rows.filter(gmailDuplicate).length;const added=gmailAutoApply(rows,!next,{recoverHistory:Boolean(window.LibertadAndroid)});await readRecentBacReports();await readLenderStatements();await readCoopecajaCollection();if(session!==nativeSessionGeneration)return;
  if(!next&&incomingBackfillComplete&&$('gmailauto').checked&&rows.filter(t=>t.sinpeIn).every(t=>gmailDuplicate(t)||gmailPossible(t)))
   commit({...state,bacIncomingSubjectBackfill:true});
  if(window.LibertadAndroid&&!next&&start===$('gmailstart').value&&$('gmailauto').checked){

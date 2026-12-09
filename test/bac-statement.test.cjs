@@ -24,3 +24,13 @@ test('agrupa estados por tarjeta enmascarada y mantiene el corte más reciente',
  assert.equal(newest.last4,'1234');
  assert.deepEqual(latestBacCardReports([{reports:[previous,newest]}]),[newest]);
 });
+
+test('separa crédito y capital social de un aviso de cobro',()=>{
+ const {parseCoopecajaCollection}=require('../bac-statement.js');
+ const body='Monto pendiente correspondiente a sus Créditos por un monto de 10,500.25 Colones y Capital Social por un monto de 2,000.20 Colones.';
+ assert.deepEqual(parseCoopecajaCollection('Gestión de Cobros Coopecaja',body),{
+  amount:12500.45,credits:10500.25,capitalSocial:2000.20,currency:'CRC'
+ });
+ assert.equal(parseCoopecajaCollection('Promoción',body),null);
+ assert.equal(parseCoopecajaCollection('Gestión de Cobros',body.replace('2,000.20','2,00.20')),null);
+});

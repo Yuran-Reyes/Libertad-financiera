@@ -110,3 +110,17 @@ function parseCredixStatement(text){
  return {cut,due,minimumCRC,minimumUSD,fullCRC,fullUSD};
 }
 if(typeof module!=='undefined')Object.assign(module.exports,{parseCoopecajaStatement,parseCredixStatement});
+
+function parseCoopecajaCollection(subject, body){
+ const normalize=value=>String(value||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').replace(/\s+/g,' ');
+ if(!/\bgestion (?:de )?cobros?\b/i.test(normalize(subject)))return null;
+ const match=normalize(body).match(/\bmonto pendiente correspondiente a sus creditos por un monto de ([\d,]+\.\d{2}) colones y capital social por un monto de ([\d,]+\.\d{2}) colones\b/i);
+ if(!match)return null;
+ const amounts=match.slice(1);
+ if(amounts.some(value=>!/^\d+(?:\.\d{2})$|^\d{1,3}(?:,\d{3})+\.\d{2}$/.test(value)))return null;
+ const [creditCents,capitalCents]=amounts.map(value=>Number(value.replace(/[,.]/g,'')));
+ const total=creditCents+capitalCents;
+ if(!Number.isSafeInteger(total)||total<=0)return null;
+ return {amount:total/100,credits:creditCents/100,capitalSocial:capitalCents/100,currency:'CRC'};
+}
+if(typeof module!=='undefined')module.exports.parseCoopecajaCollection=parseCoopecajaCollection;
