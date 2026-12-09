@@ -15,3 +15,12 @@ test('extrae fecha y pagos al corte por moneda de una tarjeta BAC',()=>{
  assert.equal(parseBacCardStatement(synthetic.replace('10-DIC-26','31-NOV-26')),null);
  assert.equal(parseBacCardStatement(synthetic.replace('LÍMITE DE CRÉDITO','Saldo de cuenta')),null);
 });
+
+test('agrupa estados por tarjeta enmascarada y mantiene el corte más reciente',()=>{
+ const {latestBacCardReports}=require('../bac-statement.js');
+ const masked=synthetic.replace('Fecha de corte:', '\n************1234\nFecha de corte:');
+ const previous=parseBacCardStatement(masked.replace('25-NOV-26','24-NOV-26'));
+ const newest=parseBacCardStatement(masked);
+ assert.equal(newest.last4,'1234');
+ assert.deepEqual(latestBacCardReports([{reports:[previous,newest]}]),[newest]);
+});

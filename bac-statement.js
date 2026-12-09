@@ -22,7 +22,9 @@ function parseBacCardStatement(text) {
  if (!cut || !due || due < cut || !amounts) return null;
  const [minimumCRC,minimumUSD,fullCRC,fullUSD] = amounts.slice(1).map(value=>Number(value.replaceAll(',','')));
  if ([minimumCRC,minimumUSD,fullCRC,fullUSD].some(value=>!Number.isFinite(value))) return null;
- return {cut,due,minimumCRC,minimumUSD,fullCRC,fullUSD};
+ const label=lines.findIndex(row=>/NUMERO DE TARJETA/.test(row));
+ const last4=lines.slice(label,label+4).join(' ').match(/(?:[X*•][ -]?){8,15}(\d{4})(?!\d)/)?.[1];
+ return {cut,due,minimumCRC,minimumUSD,fullCRC,fullUSD,...(last4?{last4}:{})};
 }
 
 function pdfTextRows(items) {
@@ -56,3 +58,19 @@ async function readBacStatement(data) {
 }
 
 if (typeof module !== 'undefined') module.exports = {parseBacCardStatement,pdfTextRows};
+
+function latestBacCardReports(entries) {
+ const reports=entries.flatMap(entry=>Array.isArray(entry?.reports)?entry.reports:[])
+  .filter(report=>report&&/^\d{4}-\d{2}-\d{2}$/.test(report.cut)&&/^\d{4}-\d{2}-\d{2}$/.test(report.due)&&
+   [report.minimumCRC,report.minimumUSD,report.fullCRC,report.fullUSD].every(amount=>Number.isFinite(amount)&&amount>=0))
+  .sort((a,b)=>b.cut.localeCompare(a.cut));
+ const cards=new Map();
+ for(const report of reports){
+  const key=/^\d{4}$/.test(report.last4)?report.last4:'unknown';
+  if(!cards.has(key))cards.set(key,report);
+ }
+ if(cards.size>1)cards.delete('unknown');
+ return [...cards.values()];
+}
+
+if(typeof module!=='undefined')module.exports.latestBacCardReports=latestBacCardReports;

@@ -115,13 +115,21 @@ function restoreMissingPlan(current, backup) {
    debts[existing]=target;
   }
  }
- const pending=[...(current.emergency?.pending||[])];
- for(const item of backup.emergency?.pending||[]){
+ const existingPending=Array.isArray(current.emergency?.pending)?current.emergency.pending:[];
+ const pending=[...existingPending];
+ for(const item of Array.isArray(backup.emergency?.pending)?backup.emergency.pending:[]){
   if(!item||!normalize(item.name))continue;
   const match=pending.findIndex(existing=>(item.id&&existing.id===item.id)||
    (normalize(existing.name)===normalize(item.name)&&(existing.due||existing.date||'')===(item.due||item.date||'')));
-  if(match===-1)pending.push(item);
+  if(match===-1){
+   pending.push(item);
+  }else{
+   const existing=pending[match];
+   const additions=Object.fromEntries(['amount','due','statementAsOf','currency'].filter(field=>
+    (existing[field]==null||existing[field]==='')&&item[field]!=null).map(field=>[field,item[field]]));
+   if(Object.keys(additions).length)pending[match]={...existing,...additions};
+  }
  }
- return {...current,settings,debts,emergency:pending.length===(current.emergency?.pending||[]).length?current.emergency:{...current.emergency,pending}};
+ return {...current,settings,debts,emergency:pending.length===existingPending.length&&pending.every((item,index)=>item===existingPending[index])?current.emergency:{...current.emergency,pending}};
 }
 if (typeof module !== 'undefined') module.exports.restoreMissingPlan = restoreMissingPlan;

@@ -86,7 +86,7 @@ function liveDebt(d,excludedId){if(d.balance==null)return null;return Math.max(0
 function card(label,val,cls=''){return '<div class="panel"><small>'+esc(label)+'</small><strong class="'+cls+'">'+esc(val)+'</strong></div>'}
 function cashDelta(t,e){if(!t.cashEffect||!canAffectCash(t,e.date)||(e.cashIncludedIds||[]).includes(t.id))return 0;return ['income','pendingin'].includes(t.type)?t.amount:['expense','payment','saving','pendingout'].includes(t.type)?-t.amount:0}
 function cashNow(){const e=state.emergency;if(e.reportedAvailable==null)return null;const date=today();return e.reportedAvailable+sum(state.tx,t=>t.date<=date?cashDelta(t,e):0)}
-function upcoming(){return (Array.isArray(state.emergency.pending)?state.emergency.pending:[]).filter(p=>p.paid!==true)}
+function upcoming(){return (Array.isArray(state.emergency.pending)?state.emergency.pending:[]).filter(p=>p.paid!==true&&p.verificationOnly!==true)}
 function renderDaily(cash,debts){
  const {payday,fx}=state.settings;
  const date=today();
@@ -144,7 +144,7 @@ function renderExitPlan(monthly, cash, due, horizon){
  const small=repeated.map(group=>'<div class="entry"><div class="row"><b>'+esc(group.label)+'</b><b>'+money(group.total,group.currency)+'</b></div><small>'+group.count+' veces este mes</small></div>').join('');
  $('exitplan').innerHTML='<div class="panel next-card"><small>Ruta para salir de deudas</small><h3>'+esc(step[0])+'</h3><p>'+esc(step[1])+'</p><button class="primary" '+step[2]+'="1">'+step[3]+'</button>'+
   (window.LibertadAndroid&&decision.stage==='budget'?'<button data-plan-import="1">Recuperar mi plan</button>':'')+'</div>'+
-  '<div class="panel"><h3>Tu ruta de deudas a ahorro</h3><ol class="recovery-steps">'+
+  statementAlerts()+'<div class="panel"><h3>Tu ruta de deudas a ahorro</h3><ol class="recovery-steps">'+
   '<li><b>Ponerte al día</b><p>'+(overdue.length?overdue.length+' vencido(s) por atender.':'Revisá los próximos vencimientos.')+'</p><button data-alerts="1">Ver alertas de pago</button></li>'+
   '<li><b>Cancelar las deudas</b><p>'+(decision.stage==='debt'&&!urgent?'Abono adicional estimado: '+money(decision.amount)+'.':'Cubrí las cuotas y reservá los gastos básicos. Con tus tasas y saldos, la app puede ordenar los abonos extra por costo.')+'</p><button data-homedebts="1">Ver mis deudas</button></li>'+
   '<li><b>Empezar a ahorrar</b><p>'+(decision.stage==='saving'&&!urgent?'Meta mensual calculada: '+money(decision.savings)+'.':'Una vez al día y sin deudas, destiná parte del margen a un fondo de emergencia. La app calcula cuánto separar cuando esté completo el presupuesto.')+'</p><button data-budget="1">Ver presupuesto y meta</button></li></ol></div>'+
@@ -153,8 +153,28 @@ function renderExitPlan(monthly, cash, due, horizon){
   '<small>Para revisar: compras repetidas de hasta ₡5 000 o $10 por movimiento. Excluye las categorías que apartaste como básicas.</small>'+summary+
   '<button data-review="1">Revisar pendientes</button></details>';
 }
+function storedBacReports(){
+ return Array.isArray(state.bacCardReports)?state.bacCardReports:[];
+}
+function statementAlerts(){
+ const bac=latestBacCardReports(storedBacReports()).map(r=>({
+  name:'Tarjeta BAC'+(r.last4?' · '+r.last4:''),due:r.due,
+  minimum:money(r.minimumCRC)+' · '+money(r.minimumUSD,'USD'),
+  full:money(r.fullCRC)+' · '+money(r.fullUSD,'USD')
+ }));
+ const imported=state.emergency.pending.filter(item=>item.verificationOnly===true&&item.paid!==true)
+  .map(item=>({name:item.name,due:item.due,minimum:money(item.amount,item.currency),
+   full:item.fullAmount==null?'':money(item.fullAmount,item.currency)}));
+ const rows=[...bac,...imported].map(r=>
+  '<li class="alert-payment"><div><b>'+esc(r.name)+
+  '</b><small>Fecha límite: '+esc(displayDate(r.due))+' · Pago por verificar</small></div><div>'+
+  '<small>Mínimo al corte</small><b>'+r.minimum+'</b>'+
+  (r.full?'<small>De contado: '+r.full+'</small>':'')+'</div></li>');
+ return rows.length?'<div class="alert-group"><h3>Pagos según estado de cuenta</h3><ul>'+rows.join('')+'</ul>'+
+  (bac.length?'<button data-card-reports="1">Ver estados BAC</button>':'')+'</div>':'';
+}
 function renderCardReports(){
- const stored=Array.isArray(state.bacCardReports)?state.bacCardReports:[];
+ const stored=storedBacReports();
  const reports=stored.flatMap(entry=>Array.isArray(entry?.reports)?entry.reports:[]).filter(report=>report&&typeof report.cut==='string'&&typeof report.due==='string').sort((a,b)=>b.cut.localeCompare(a.cut));
  const rows=reports.slice(0,6).map(r=>'<div class="entry"><b>Corte '+esc(r.cut)+'</b><small>Fecha límite al corte: '+esc(r.due)+'</small>'+
   '<div class="row"><span>Pago mínimo</span><b>'+money(r.minimumCRC)+' · '+money(r.minimumUSD,'USD')+'</b></div>'+
@@ -233,7 +253,8 @@ function renderDashboard(period, obligations){
  const alerts=dashboardPayments(debts,commitments,today());
  const row=(item,group)=>'<li class="alert-payment '+group+'"><div><b>'+esc(item.name||item.bank||'Pago')+'</b><small>'+
   (group==='undated'?'Sin fecha registrada':(!item.due?'Vencido · fecha por confirmar':item.due===today()?'Vence hoy':'Fecha: '+esc(displayDate(item.due))))+
-  (item.kind==='debt'&&item.bank&&item.bank!==item.name?' · '+esc(item.bank):'')+'</small></div><div><b>'+money(item.amount??null,item.currency||'CRC')+'</b>'+
+  (item.kind==='debt'&&item.bank&&item.bank!==item.name?' · '+esc(item.bank):'')+
+  (item.statementAsOf?' · Cuota según corte del '+esc(displayDate(item.statementAsOf)):'')+'</small></div><div><b>'+money(item.amount??null,item.currency||'CRC')+'</b>'+
   (item.kind==='debt'&&item.index>=0?'<button type="button" data-pay="'+item.index+'" data-due-payment="1" aria-label="Registrar pago de '+esc(item.name||item.bank||'la cuota')+'">Registrar pago</button>':
    item.index>=0?'<button type="button" data-paid="'+item.index+'">Marcar resuelto</button>':'')+'</div></li>';
  const section=(group,title,empty)=>'<div class="alert-group"><h3>'+title+' <span>'+alerts[group].length+'</span></h3>'+
@@ -244,6 +265,7 @@ function renderDashboard(period, obligations){
  }else $('calendar').innerHTML=section('overdue','Vencidos sin pago registrado','Sin vencimientos pendientes registrados.')+
   section('next','Próximos pagos','No hay pagos próximos registrados.')+
   (alerts.undated.length?section('undated','Pagos sin fecha',''):'');
+ $('calendar').insertAdjacentHTML('beforeend',statementAlerts());
  const amounts=(filter)=>['CRC','USD'].map(currency=>{
   const total=sum(period.t.filter(t=>t.currency===currency&&movementMatches(t,filter,$('month').value)),t=>t.amount);
   return currency==='CRC'||total?'<strong>'+money(total,currency)+'</strong>':'';
@@ -391,6 +413,12 @@ $('cashsummary').addEventListener('click',event=>{
   const e=state.emergency;
   commit({...state,emergency:{...e,cashIncludedIds:[...(e.cashIncludedIds||[]),movement.id]}});
  }
+});
+document.body.addEventListener('click',event=>{
+ if(!event.target.closest('[data-card-reports]'))return;
+ go('plan');
+ $('cardreports').querySelector('details').open=true;
+ $('cardreports').scrollIntoView({block:'start'});
 });
 document.body.addEventListener('click',event=>{
  if(!event.target.closest('[data-alerts]'))return;
@@ -705,13 +733,36 @@ async function classifyNewCloudNotices(rows){
  const checked=new Set(candidates.map(row=>row.id));
  return rows.filter(row=>verified.has(row.id)||!checked.has(row.id)).map(row=>verified.get(row.id)||row);
 }
+async function discoverBacStatements(existing){
+ if(!window.LibertadAndroid||state.bacStatementDiscovery===today())return existing;
+ const sessionAtDiscovery=nativeSessionGeneration;
+ try{
+  const after=gmailCostaRicaAfter(gmailHistoryStart(today(),60));
+  const q=new URLSearchParams({q:'after:'+after+' -in:spam -in:trash from:(baccredomatic.cr) {subject:"estado de cuenta" subject:"estado de cuentas"} has:attachment filename:pdf',maxResults:'12'});
+  const result=await gmailApi('messages?'+q);
+  const candidates=(result.messages||[]).filter(m=>/^[a-f0-9]+$/i.test(m.id));
+  const recent=await Promise.all(candidates.slice(0,12).map(async m=>{
+   const msg=await gmailApi('messages/'+encodeURIComponent(m.id)+'?format=full');
+   const subject=(msg.payload?.headers||[]).find(h=>h.name.toLowerCase()==='subject')?.value||'';
+   return {id:m.id,subject,date:costaRicaDate(Number(msg.internalDate))};
+  }));
+  if(!recent.some(doc=>/estado de cuenta/i.test(doc.subject)&&!storedBacReports().some(entry=>entry.id===doc.id))&&
+    sessionAtDiscovery===nativeSessionGeneration)commit({...state,bacStatementDiscovery:today()});
+  return [...recent,...existing];
+ }catch{
+  return existing;
+ }
+}
 async function readRecentBacReports(){
  const session=nativeSessionGeneration;
  const original=Array.isArray(state.bacCardReports)?state.bacCardReports:[];
  const ids=new Set(original.map(entry=>entry.id));
- const recent=gmailDocs.filter(doc=>/estado de cuenta/i.test(doc.subject)&&/^[a-f0-9]+$/i.test(doc.id))
+ const discovered=await discoverBacStatements(gmailDocs);
+ if(session!==nativeSessionGeneration)return;
+ const recent=discovered.filter(doc=>/estado de cuenta/i.test(doc.subject)&&/^[a-f0-9]+$/i.test(doc.id))
   .sort((a,b)=>b.date.localeCompare(a.date));
- const candidates=[...new Map(recent.map(doc=>[doc.id,doc])).values()].slice(0,12).filter(doc=>!ids.has(doc.id)).slice(0,2);
+ const remaining=[...new Map(recent.map(doc=>[doc.id,doc])).values()].slice(0,12).filter(doc=>!ids.has(doc.id));
+ const candidates=remaining.slice(0,4);
  const entries=[];
  for(const doc of candidates){
   try{
@@ -740,7 +791,8 @@ async function readRecentBacReports(){
  }
  if(entries.length&&session===nativeSessionGeneration){
   const current=Array.isArray(state.bacCardReports)?state.bacCardReports:[];
-  commit({...state,bacCardReports:[...entries,...current].slice(0,16)});
+  commit({...state,bacCardReports:[...entries,...current].slice(0,16),
+   ...(entries.length===remaining.length?{bacStatementDiscovery:today()}:{})});
  }
 }
 async function readGmailNotices(query){let next='',all=[],pages=0;do{const q=new URLSearchParams({q:query,maxResults:'100'});if(next)q.set('pageToken',next);const list=await gmailApi('messages?'+q);all.push(...(list.messages||[]));next=list.nextPageToken||'';pages++}while(next&&pages<3);const rows=[],docs=[];for(let i=0;i<all.length;i+=8){const batch=await Promise.all(all.slice(i,i+8).map(m=>gmailApi('messages/'+encodeURIComponent(m.id)+'?format=full')));for(const m of batch){const p=m.payload||{},h=Object.fromEntries((p.headers||[]).map(x=>[x.name.toLowerCase(),x.value])),sub=h.subject||'',from=h.from||'',date=costaRicaDate(Number(m.internalDate));const parts=gmailParts(p),files=parts.filter(x=>x.filename&&/\.pdf$/i.test(x.filename)).map(x=>x.filename);if(files.length&&/estado de cuenta|colilla|comprobante de pago/i.test(sub))docs.push({id:m.id,subject:sub,date,files});const t=gmailParse(sub,from,gmailText(p),m.id,date,gmailAuthenticated(p.headers||[],'authentication-results'));if(t&&!rows.some(x=>x.id===t.id))rows.push({...t,sourceReceived:Number(m.internalDate)})}}return {all,next,rows,docs}}
