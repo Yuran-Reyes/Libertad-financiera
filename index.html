@@ -23,11 +23,11 @@
 <div id="cashnotice" role="status"></div>
 <div class="actions home-tools"><button id="quickExpense"><span aria-hidden="true">−</span> Registrar gasto</button><button id="quickIncome"><span aria-hidden="true">+</span> Registrar ingreso</button></div>
 </div>
+<div class="panel alerts-card"><h2>Alertas de pagos</h2><div id="calendar"></div></div>
 <div class="panel activity-card">
  <div class="row"><h2>Movimientos</h2><button data-movement="all">Ver todos</button></div>
  <div id="dashboardactivity" class="activity-grid"></div><div id="dashboardreview" class="actions"></div>
 </div>
-<div class="panel alerts-card"><h2>Alertas de pagos</h2><div id="calendar"></div></div>
 <div class="panel daily-card">
  <div id="dailysummary"></div>
  <details id="dailysettings"><summary>Fecha de ingreso y dinero por apartar</summary>
@@ -96,6 +96,8 @@ function renderDaily(cash,debts){
  let detail;
  if(cash==null)detail='<p>Confirmá tu saldo para calcular cuánto podés gastar.</p>';
  else if(!balanceIsRecent(state.emergency.date,date))detail='<p>El saldo confirmado tiene más de dos días. Confirmalo antes de usar una cifra para gastar.</p><button data-cash="1">Confirmar disponible</button>';
+ else if(upcoming().some(item=>item.overdue===true||(item.due||item.date||'')&&((item.due||item.date)<date)))
+  detail='<p>Revisá los pagos vencidos antes de calcular cuánto queda para gastar.</p><button data-alerts="1">Ver pagos vencidos</button>';
  else if(payday&&payday<=date)detail='<p>Actualizá la fecha de tu próximo ingreso.</p>';
  else if(!result)detail='<p>Indicá cuándo te entra dinero y cuánto necesitás apartar hasta esa fecha.</p>';
  else if(result.missing)detail='<p>Falta una cuota o un tipo de cambio para calcular el disponible diario.</p><button data-homeplan="1">Revisar mi plan</button>';
@@ -124,7 +126,12 @@ function renderExitPlan(monthly, cash, due, horizon){
    :['Confirmá tu disponible antes de abonar','El saldo estimado se basa en una confirmación antigua.','data-cash','Confirmar disponible'],
   saving:['Pasá el margen a ahorro','Tus deudas registradas aparecen saldadas. Después de gastos básicos quedan '+money(decision.amount)+' al mes. '+(decision.savings>0?'Con tu meta actual, apartá '+money(decision.savings)+' para ahorro y dejá '+money(decision.amount-decision.savings)+' para otros gastos.':'Definí cuánto querés apartar para emergencias y cuánto dejar para otros gastos.'),'data-budget','Revisar distribución']
  };
- const step=decision.stage==='debt'?[
+ const overdue=dashboardPayments(monthly.approaching,due,date).overdue;
+ const urgent=overdue[0];
+ const step=urgent?['Atendé primero '+(urgent.name||urgent.bank||'el pago vencido'),
+  urgent.amount==null?'Confirmá el monto para ponerte al día con la entidad y marcá el pago resuelto cuando lo hagás.':
+   'Atraso registrado: '+money(urgent.amount,urgent.currency||'CRC')+'. Confirmá el monto actual con la entidad.',
+  'data-alerts','Ver pagos vencidos']:decision.stage==='debt'?[
   'Siguiente deuda: '+(decision.focus.name||decision.focus.bank),
   'Es la tasa más alta registrada ('+decision.focus.apr+' % anual). Tu presupuesto deja hasta '+money(decision.amount)+' para un abono adicional según tu presupuesto y disponible hasta el próximo ingreso. Confirmá en la entidad cuánto se aplicaría a capital.',
   'data-homedebts','Ver deuda'
@@ -137,6 +144,10 @@ function renderExitPlan(monthly, cash, due, horizon){
  const small=repeated.map(group=>'<div class="entry"><div class="row"><b>'+esc(group.label)+'</b><b>'+money(group.total,group.currency)+'</b></div><small>'+group.count+' veces este mes</small></div>').join('');
  $('exitplan').innerHTML='<div class="panel next-card"><small>Ruta para salir de deudas</small><h3>'+esc(step[0])+'</h3><p>'+esc(step[1])+'</p><button class="primary" '+step[2]+'="1">'+step[3]+'</button>'+
   (window.LibertadAndroid&&decision.stage==='budget'?'<button data-plan-import="1">Recuperar mi plan</button>':'')+'</div>'+
+  '<div class="panel"><h3>Tu ruta de deudas a ahorro</h3><ol class="recovery-steps">'+
+  '<li><b>Ponerte al día</b><p>'+(overdue.length?overdue.length+' vencido(s) por atender.':'Revisá los próximos vencimientos.')+'</p><button data-alerts="1">Ver alertas de pago</button></li>'+
+  '<li><b>Cancelar las deudas</b><p>'+(decision.stage==='debt'&&!urgent?'Abono adicional estimado: '+money(decision.amount)+'.':'Cubrí las cuotas y reservá los gastos básicos. Con tus tasas y saldos, la app puede ordenar los abonos extra por costo.')+'</p><button data-homedebts="1">Ver mis deudas</button></li>'+
+  '<li><b>Empezar a ahorrar</b><p>'+(decision.stage==='saving'&&!urgent?'Meta mensual calculada: '+money(decision.savings)+'.':'Una vez al día y sin deudas, destiná parte del margen a un fondo de emergencia. La app calcula cuánto separar cuando esté completo el presupuesto.')+'</p><button data-budget="1">Ver presupuesto y meta</button></li></ol></div>'+
   '<details class="panel" id="spendingreview"><summary>Gastos hormiga y movimientos del mes</summary><h3>Gastos pequeños repetidos</h3>'+
   (small||'<p class="muted">Aún no hay coincidencias en los gastos registrados de este mes.</p>')+
   '<small>Para revisar: compras repetidas de hasta ₡5 000 o $10 por movimiento. Excluye las categorías que apartaste como básicas.</small>'+summary+
@@ -221,7 +232,7 @@ function renderDashboard(period, obligations){
  const commitments=obligations.map(item=>({...item,index:state.emergency.pending.indexOf(item)}));
  const alerts=dashboardPayments(debts,commitments,today());
  const row=(item,group)=>'<li class="alert-payment '+group+'"><div><b>'+esc(item.name||item.bank||'Pago')+'</b><small>'+
-  (group==='undated'?'Sin fecha registrada':(item.due===today()?'Vence hoy':'Fecha: '+esc(displayDate(item.due))))+
+  (group==='undated'?'Sin fecha registrada':(!item.due?'Vencido · fecha por confirmar':item.due===today()?'Vence hoy':'Fecha: '+esc(displayDate(item.due))))+
   (item.kind==='debt'&&item.bank&&item.bank!==item.name?' · '+esc(item.bank):'')+'</small></div><div><b>'+money(item.amount??null,item.currency||'CRC')+'</b>'+
   (item.kind==='debt'&&item.index>=0?'<button type="button" data-pay="'+item.index+'" data-due-payment="1" aria-label="Registrar pago de '+esc(item.name||item.bank||'la cuota')+'">Registrar pago</button>':
    item.index>=0?'<button type="button" data-paid="'+item.index+'">Marcar resuelto</button>':'')+'</div></li>';
@@ -380,6 +391,11 @@ $('cashsummary').addEventListener('click',event=>{
   const e=state.emergency;
   commit({...state,emergency:{...e,cashIncludedIds:[...(e.cashIncludedIds||[]),movement.id]}});
  }
+});
+document.body.addEventListener('click',event=>{
+ if(!event.target.closest('[data-alerts]'))return;
+ go('inicio');
+ $('calendar').scrollIntoView({block:'center'});
 });
 document.body.addEventListener('click',event=>{
  if(!event.target.closest('[data-plan-import]'))return;

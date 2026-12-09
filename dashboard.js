@@ -9,9 +9,9 @@ function dashboardPayments(debts, commitments, date) {
  for (const item of entries) {
   const valid=typeof item.due==='string' && /^\d{4}-\d{2}-\d{2}$/.test(item.due) &&
    Number.isFinite(Date.parse(item.due)) && new Date(item.due).toISOString().slice(0,10)===item.due;
-  groups[!valid?'undated':item.due<date?'overdue':'next'].push(item);
+  groups[item.overdue===true?'overdue':!valid?'undated':item.due<date?'overdue':'next'].push(item);
  }
- for (const list of [groups.overdue,groups.next]) list.sort((a,b)=>a.due.localeCompare(b.due));
+ for (const list of [groups.overdue,groups.next]) list.sort((a,b)=>(a.due||'').localeCompare(b.due||''));
  return groups;
 }
 

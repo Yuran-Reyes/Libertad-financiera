@@ -23,3 +23,11 @@ test('incluye compras a crédito como gasto y conserva entradas ambiguas en revi
  assert.equal(movementMatches({type:'pendingin'},'review'),true);
  assert.equal(movementMatches({date:'2026-11-30'},'month','2026-12'),false);
 });
+
+test('un atraso informado permanece visible con importe y fecha pendientes', () => {
+ const item={name:'Cooperativa de ejemplo',overdue:true,amount:null};
+ const alerts=dashboardPayments([], [item,{...item,paid:true}], '2026-12-08');
+ assert.equal(alerts.overdue.length,1);
+ assert.equal(alerts.overdue[0].amount,null);
+ assert.equal(alerts.undated.length,0);
+});

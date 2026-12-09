@@ -115,6 +115,13 @@ function restoreMissingPlan(current, backup) {
    debts[existing]=target;
   }
  }
- return {...current,settings,debts};
+ const pending=[...(current.emergency?.pending||[])];
+ for(const item of backup.emergency?.pending||[]){
+  if(!item||!normalize(item.name))continue;
+  const match=pending.findIndex(existing=>(item.id&&existing.id===item.id)||
+   (normalize(existing.name)===normalize(item.name)&&(existing.due||existing.date||'')===(item.due||item.date||'')));
+  if(match===-1)pending.push(item);
+ }
+ return {...current,settings,debts,emergency:pending.length===(current.emergency?.pending||[]).length?current.emergency:{...current.emergency,pending}};
 }
 if (typeof module !== 'undefined') module.exports.restoreMissingPlan = restoreMissingPlan;
