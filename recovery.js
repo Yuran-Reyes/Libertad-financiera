@@ -55,6 +55,7 @@ function spendingReview(movements, date, essentialCategories) {
  const month = date.slice(0, 7);
  const totals = {CRC:{income:0,expense:0,pending:0},USD:{income:0,expense:0,pending:0}};
  const groups = new Map();
+ const services = new Map();
  const normalize = value => String(value ?? '').trim().toLocaleLowerCase('es-CR');
  const essentials = new Set(String(essentialCategories ?? '').split(',').map(normalize));
  for (const movement of movements) {
@@ -64,16 +65,18 @@ function spendingReview(movements, date, essentialCategories) {
   if (['expense','credit'].includes(type)) totals[currency].expense += amount;
   if (['pendingin','pendingout'].includes(type)) totals[currency].pending++;
   if (!['expense','credit'].includes(type) || essentials.has(normalize(movement.category))) continue;
-  if (amount > (currency === 'CRC' ? 5000 : 10)) continue;
   const merchant = String(movement.note ?? '').replace(/\s*·\s*aviso BAC$/i, '').trim();
   const label = merchant || movement.category || 'Sin descripción';
   const key = currency + ':' + normalize(label);
-  const group = groups.get(key) || {label, currency, count:0, total:0};
+  const subscription=normalize(movement.category)==='suscripciones';
+  if(!subscription&&amount>(currency==='CRC'?5000:10))continue;
+  const target=subscription?services:groups;
+  const group = target.get(key) || {label, currency, count:0, total:0};
   group.count++;
   group.total += amount;
-  groups.set(key,group);
+  target.set(key,group);
  }
- return {totals, repeated:[...groups.values()].filter(group=>group.count>=2)
+ return {totals,subscriptions:[...services.values()].sort((a,b)=>b.count-a.count).slice(0,3), repeated:[...groups.values()].filter(group=>group.count>=2)
   .sort((a,b)=>a.currency.localeCompare(b.currency)||b.total-a.total).slice(0,6)};
 }
 

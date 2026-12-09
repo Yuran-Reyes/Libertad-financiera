@@ -7,7 +7,7 @@
 <section id="inicio">
 <div class="dashboard-heading"><h2>Tu quincena</h2><small id="dashboarddate"></small></div>
 <div id="offlinewelcome" class="panel" hidden><b>Tus finanzas en este teléfono</b><p>Conectá Google para traer avisos de BAC. Si venís de la versión web, podés importar tu respaldo desde Ajustes.</p><button data-go="ajustes">Abrir ajustes</button></div>
-<p id="native-sync-status" class="muted" role="status" hidden>Google pendiente de conectar.</p>
+<details id="syncdetails" class="sync-details" hidden><summary>Estado de sincronización</summary><p id="native-sync-status" class="muted" role="status" hidden>Google pendiente de conectar.</p></details>
 <div id="update-banner" class="panel" hidden><button id="update-banner-button" type="button">Actualizar app</button><p id="update-banner-status" role="status"></p></div>
 <div id="dashboardbalance">
 <div id="cashsummary"></div>
@@ -21,7 +21,7 @@
  </form>
 </div>
 <div id="cashnotice" role="status"></div>
-<div class="actions home-tools"><button id="quickExpense"><span aria-hidden="true">−</span> Registrar gasto</button><button id="quickIncome"><span aria-hidden="true">+</span> Registrar ingreso</button></div>
+<details class="quick-entry"><summary>Registrar un movimiento</summary><div class="actions home-tools"><button id="quickExpense"><span aria-hidden="true">−</span> Registrar gasto</button><button id="quickIncome"><span aria-hidden="true">+</span> Registrar ingreso</button></div></details>
 </div>
 <div class="panel alerts-card"><h2>Alertas de pagos</h2><div id="calendar"></div></div>
 <div class="panel daily-card">
@@ -36,7 +36,7 @@
  </details>
 </div>
 <div class="panel activity-card">
- <div class="row"><h2>Movimientos</h2><button data-movement="all">Ver todos</button></div>
+ <div class="row"><h2>Gastos e ingresos</h2></div>
  <div id="dashboardactivity" class="activity-grid"></div><div id="dashboardreview" class="actions"></div>
 </div>
 <div id="summary" hidden></div>
@@ -49,11 +49,12 @@
 <label>Archivo CSV<input id="statementfile" type="file" accept=".csv,text/csv" required></label>
 <button type="submit">Revisar estado de cuenta</button>
 </form><div id="statementreview" aria-live="polite"></div></details><div class="panel movement-panel">
-<div class="row"><h3>Historial</h3><input id="search" type="search" aria-label="Buscar movimientos" placeholder="Buscar movimiento"></div>
 <div class="movement-filters" role="group" aria-label="Tipo de movimiento">
- <button type="button" data-tx-filter="all">Todos</button><button type="button" data-tx-filter="expense">Gastos</button><button type="button" data-tx-filter="income">Ingresos</button><button type="button" data-tx-filter="review">Por revisar</button><button type="button" data-tx-filter="payment">Cuotas</button>
+ <button type="button" data-tx-filter="expense">Gastos</button><button type="button" data-tx-filter="income">Ingresos</button><button type="button" data-tx-filter="all">Todos</button><button type="button" data-tx-filter="review">Por revisar</button><button type="button" data-tx-filter="payment">Cuotas</button>
 </div>
-<label class="movement-period">Filtrar por fecha<select id="txfilter"><option value="all">Todas las fechas</option><option value="month">Mes del tablero</option></select></label>
+<label class="movement-period"><span>Período</span><select id="txfilter"><option value="month">Mes del tablero</option><option value="all">Todas las fechas</option></select></label>
+<div id="filtered-totals" class="filtered-totals" aria-live="polite"></div>
+<details class="movement-search"><summary>Buscar en la lista</summary><input id="search" type="search" aria-label="Buscar movimientos" placeholder="Comercio, categoría o fecha"></details>
 <div id="reviewcount"></div><div id="txlist"></div>
 </div></section>
 <section id="deudas" hidden><div class="row"><h2>Deudas</h2><button id="newdebt" class="primary">＋ Nueva</button></div><div id="debtlist" class="panel"></div><form class="panel" id="debtform" hidden><h3>Registrar o actualizar obligación</h3><input id="did" type="hidden"><div class="formgrid"><label>Entidad<input id="dbank" required></label><label>Nombre<input id="dname" required></label><label>Tipo<input id="dtype" placeholder="Préstamo personal"></label><label>Moneda<select id="dcurrency"><option>CRC</option><option>USD</option></select></label><label>Saldo actual (vacío = desconocido)<input id="dbalance" type="number" min="0" step=".01"></label><label>Cuota mensual<input id="dminimum" type="number" min="0" step=".01"></label><label>Tasa anual %<input id="dapr" type="number" min="0" step=".01"></label><label>Fecha de saldo<input id="dasof" type="date"></label><label>Próximo vencimiento<input id="ddue" type="date"></label><label>Estado<input id="dstatus"></label><label>Notas<textarea id="dnotes" rows="2"></textarea></label></div><label><input id="dpayroll" type="checkbox" style="width:auto"> Cuota ya descontada del salario neto</label><div class="actions"><button class="primary">Guardar obligación</button><button type="button" id="dclear">Nueva</button><button type="button" id="dcancel">Cerrar</button></div></form></section>
@@ -123,7 +124,7 @@ function renderExitPlan(monthly, cash, due, horizon){
  const decision=debtExitPlan({monthly,debts:open,afterReservations:monthly.approaching,
   commitments:due.length+pendingStatements,dailyBudget:daily});
  const steps={
-  budget:['Calculá cuánto te queda al mes',(state.settings.income==null?'Falta el salario neto. ':'')+(state.settings.living==null?'Faltan los gastos básicos. ':'')+(monthly.unknown?'Falta una o más cuotas. ':'')+(monthly.needsRate?'Falta el tipo de cambio. ':'')+'Si ya tenías estos datos, recuperalos en Ajustes con tu respaldo.','data-budget','Completar presupuesto'],
+  budget:['Calculá cuánto te queda al mes',(state.settings.income==null?'Falta el salario neto. ':'')+(state.settings.living==null?'Faltan los gastos básicos. ':'')+(monthly.unknown?'Falta una o más cuotas. ':'')+(monthly.needsRate?'Falta el tipo de cambio. ':''),'data-budget','Completar presupuesto'],
   deficit:['Primero cerrá el faltante','Te faltan '+money(decision.amount)+' al mes para cubrir lo registrado. Revisá los gastos pequeños y, si se acerca una cuota que no podés pagar, consultá opciones con la entidad.','data-spending','Ver gastos para revisar'],
   due:['Primero cubrí los pagos próximos','Revisá qué falta pagar y cuánto podés apartar hasta tu próximo ingreso.','data-alerts','Ver calendario'],
   reserve:['Protegé el margen que tenés','El presupuesto registrado no deja dinero extra después de tu meta de disponible.','data-spending','Ver gastos para revisar'],
@@ -143,26 +144,38 @@ function renderExitPlan(monthly, cash, due, horizon){
   'Es la tasa más alta registrada ('+decision.focus.apr+' % anual). Tu presupuesto deja hasta '+money(decision.amount)+' para un abono adicional según tu presupuesto y disponible hasta el próximo ingreso. Confirmá en la entidad cuánto se aplicaría a capital.',
   'data-homedebts','Ver deuda'
  ]:steps[decision.stage];
- const {totals,repeated}=spendingReview(state.tx,date,state.settings.essentialCategories);
- const summary=['CRC','USD'].map(currency=>{
-  const value=totals[currency];
-  return '<div class="entry"><b>'+currency+'</b><div class="row"><span>Ingresos registrados</span><b>'+money(value.income,currency)+'</b></div><div class="row"><span>Gastos registrados</span><b>'+money(value.expense,currency)+'</b></div><small>'+value.pending+' por clasificar</small></div>';
+ const {repeated,subscriptions}=spendingReview(state.tx,date,state.settings.essentialCategories);
+ const moneyActions=[...subscriptions.map(group=>({...group,subscription:true})),...repeated].slice(0,4);
+ const advice=moneyActions.map(group=>{
+  const text=group.subscription?
+   'Revisá si todavía usás el servicio antes de renovarlo.':
+   'Si es prescindible, evitá una compra similar. Promedio por compra: '+money(group.total/group.count,group.currency)+'.';
+  return '<div class="entry trim-row"><div class="row"><b>'+esc(group.label)+'</b><strong>'+money(group.total,group.currency)+'</strong></div>'+
+   '<small>'+group.count+(group.count===1?' cargo':' cargos')+' este mes</small><p>'+text+'</p>'+
+   '<button data-spend-search="'+esc(group.label)+'">Ver cargos</button></div>';
  }).join('');
- const small=repeated.map(group=>'<div class="entry"><div class="row"><b>'+esc(group.label)+'</b><b>'+money(group.total,group.currency)+'</b></div><small>'+group.count+' veces este mes</small></div>').join('');
- $('exitplan').innerHTML='<div class="panel next-card"><small>Ruta para salir de deudas</small><h3>'+esc(step[0])+'</h3><p>'+esc(step[1])+'</p><button class="primary" '+step[2]+'="1">'+step[3]+'</button>'+
-  (window.LibertadAndroid&&decision.stage==='budget'?'<button data-plan-import="1">Recuperar mi plan</button>':'')+'</div>'+
-  '<div class="panel"><h3>Tu ruta de deudas a ahorro</h3>'+
-  '<div class="entry"><b>Cancelar deudas</b><p>'+(decision.stage==='debt'&&!urgent?
-   'Siguiente abono estimado: '+money(decision.amount)+'.':'Pendiente hasta cubrir los atrasos y conocer saldos, cuotas y tasas.')+'</p>'+
+ const queue=open.filter(debt=>debt.balance>0&&Number.isFinite(debt.apr))
+  .sort((a,b)=>b.apr-a.apr).slice(0,3);
+ const ranking=queue.map(debt=>'<li><div><b>'+esc(debt.name||debt.bank)+'</b><small>'+debt.apr+' % anual</small></div>'+
+  '<strong>'+money(debt.balance,debt.currency)+'</strong></li>').join('');
+ const upcoming=groups.next[0];
+ $('exitplan').innerHTML='<div class="panel next-card"><p class="eyebrow">Qué hacer primero</p><h3>'+esc(step[0])+'</h3><p>'+esc(step[1])+
+  '</p><button class="primary" '+step[2]+'="1">'+step[3]+'</button>'+
+  (window.LibertadAndroid&&!state.debts.length&&!due.length&&decision.stage==='budget'?'<button data-plan-import="1">Recuperar mi plan</button>':'')+'</div>'+
+  (upcoming?'<div class="plan-next"><span>Próximo pago</span><b>'+esc(upcoming.name||upcoming.bank)+' · '+esc(displayDate(upcoming.due))+'</b>'+
+   '<strong>'+(upcoming.kind==='statement'?paymentTotal({CRC:upcoming.crc,USD:upcoming.usd}):money(upcoming.amount,upcoming.currency))+'</strong></div>':'')+
+  '<div class="panel"><h3>Tu ruta de deudas a ahorro</h3><div class="entry"><b>Orden para abonar a capital</b><p>'+
+   (decision.stage==='debt'&&!urgent?'Abono adicional estimado: '+money(decision.amount)+'.':
+    'Primero cubrí los vencidos y los mínimos. El monto del abono extra depende de lo que quede disponible.')+'</p>'+
+  (ranking?'<small>Orden por tasa entre las deudas con saldo e interés registrados.</small><ol class="payoff-list">'+ranking+'</ol>':'<small>Faltan saldos y tasas para ordenar las deudas.</small>')+
   '<button data-homedebts="1">Ver mis deudas</button></div>'+
   '<div class="entry"><b>Plan de ahorro</b><p>'+(decision.stage==='saving'&&!urgent&&state.debts.length?
-   'Meta mensual: '+money(decision.savings)+'.':'El aporte se calcula cuando estén cubiertas las cuotas y confirmado el presupuesto.')+'</p>'+
+   'Meta mensual: '+money(decision.savings)+'.':'Pendiente hasta cubrir las deudas y confirmar el presupuesto.')+'</p>'+
   '<button data-budget="1">Ver presupuesto y meta</button></div></div>'+
-  '<details class="panel" id="spendingreview"><summary>Gastos hormiga y movimientos del mes</summary><h3>Gastos pequeños repetidos</h3>'+
-  (small||'<p class="muted">Aún no hay coincidencias en los gastos registrados de este mes.</p>')+
-  '<small>Para revisar: compras repetidas de hasta ₡5 000 o $10 por movimiento. Excluye las categorías que apartaste como básicas.</small>'+summary+
-  '<button data-review="1">Revisar pendientes</button></details>';
+  '<details class="panel" id="spendingreview" open><summary>Qué gastos podés recortar</summary>'+
+  (advice||'<p class="muted">Aún no aparecen suscripciones ni compras pequeñas repetidas en el registro de este mes.</p>')+'</details>';
 }
+
 function storedBacReports(){
  return Array.isArray(state.bacCardReports)?state.bacCardReports:[];
 }
@@ -293,7 +306,7 @@ const cats=Object.create(null);s.t.filter(t=>t.type==='expense'&&t.currency==='C
 $('assetslist').innerHTML=state.assets.map(a=>Array.isArray(a)?'<div class="entry"><div class="row"><b>'+esc(a[0])+'</b><b>'+money(a[1])+'</b></div><small>'+esc(a[2])+' · '+esc(a[3])+'</small></div>':'').join('')||'<small>Sin saldos documentados</small>';const chosen=$('txdebt').value;$('txdebt').innerHTML='<option value="">Sin asociar</option>'+state.debts.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.bank)+' · '+esc(d.name)+'</option>').join('');$('txdebt').value=chosen;renderTx();$('debtlist').innerHTML='<div class="mini"><div><small>Colones</small><b>'+money(s.dc)+'</b></div><div><small>Dólares</small><b>'+money(s.du,'USD')+'</b></div></div>'+state.debts.map((d,i)=>({d,i})).sort((a,b)=>Number(!!b.d.interestOnly)-Number(!!a.d.interestOnly)||((b.d.apr??-1)-(a.d.apr??-1))).map(({d,i})=>'<div class="entry"><div class="row"><b>'+esc(d.bank)+' · '+esc(d.name)+'</b><strong>'+money(liveDebt(d),d.currency)+'</strong></div><small>Cuota: '+money(d.minimum??null,d.currency)+'/mes · '+esc(d.apr??'Tasa pendiente')+(d.apr!=null?'%':'')+(payroll(d)?' · Planilla':'')+'</small>'+(d.interestOnly?'<span class="pill bad">Solo intereses · prioridad alta</span>':'')+'<details><summary>Detalles y acciones</summary><small>Saldo al corte: '+money(d.balance??null,d.currency)+' · '+esc(d.asof||'Sin fecha')+' · Vence: '+esc(d.due||'Sin confirmar')+'</small><small>'+esc(d.notes||'')+'</small><div class="actions"><button data-de="'+i+'">Actualizar saldo / cuota</button><button data-pay="'+i+'">Registrar pago</button><button data-dd="'+i+'">Eliminar</button></div></details></div>').join('');
 $('planbody').innerHTML+='<div class="panel" id="debtcalendar"><h3>Calendario de pagos</h3>'+paymentCalendarForPlan()+due.map(p=>'<div class="entry"><div class="row"><b>'+esc(p.name)+'</b><b>'+money(p.amount)+'</b></div><small>'+esc(p.status)+'</small><button data-paid="'+state.emergency.pending.indexOf(p)+'">Marcar resuelto</button></div>').join('')+'<small>Marcar resuelto actualiza el calendario, no registra dinero ni modifica el capital.</small></div>';
 $('scenarios').innerHTML=s.ext.filter(d=>d.currency==='CRC'&&d.balance>0&&d.minimum>0).map(d=>'<label><input type="checkbox" data-sim="'+esc(d.id)+'" style="width:auto"> '+esc(d.bank)+' · '+esc(d.name)+' — '+money(d.balance)+' / '+money(d.minimum)+' al mes</label>').join('')||'<small>Sin deudas elegibles.</small>';scenario();$('counts').textContent=state.tx.length+' movimientos · '+state.debts.length+' obligaciones';}
-let txTypeFilter='all';
+let txTypeFilter='expense';
 function showMovements(filter, useMonth=false){
  go('mov');
  $('search').value='';
@@ -328,15 +341,25 @@ function renderTx(){
   movementMatches(t,txTypeFilter,month)&&movementMatches(t,$('txfilter').value,month)&&
   [t.note,t.category,t.date,names[t.type]].join(' ').toLocaleLowerCase('es-CR').includes(query)
  ).sort((a,b)=>b.t.date.localeCompare(a.t.date));
+ const labels={expense:'Total de gastos',income:'Total de ingresos',payment:'Total de cuotas'};
+ const heading=labels[txTypeFilter];
+ const totals=['CRC','USD'].map(currency=>sum(rows.filter(({t})=>t.currency===currency),({t})=>t.amount));
+ $('filtered-totals').hidden=!heading;
+ $('filtered-totals').innerHTML=heading?'<span>'+heading+'</span><strong>'+money(totals[0])+'</strong>'+
+  (totals[1]?'<b>'+money(totals[1],'USD')+'</b>':''):'';
+ let lastDate='';
  $('reviewcount').textContent=rows.length+(rows.length===1?' movimiento':' movimientos');
  $('txlist').innerHTML=rows.map(({t,i})=>{
   const source=t.source==='gmail'||String(t.id).startsWith('gmail-')?'Gmail · BAC':t.statementId?'Estado de cuenta':'Registro local';
   const sinpeStatus=t.sinpeOut&&cashDelta(t,state.emergency)<0?' · Restado del disponible':'';
   const sinpeAction=canReviewSinpeOut(t)?'<button data-sinpe-out="'+esc(t.id)+'">Restar del disponible</button>':'';
   const sign=t.type==='income'?'+':['expense','credit','payment'].includes(t.type)?'−':'';
-  return '<article class="entry transaction-row"><div class="row"><b>'+esc(t.note||t.category||names[t.type])+'</b><strong class="'+(t.type==='income'?'good':'')+'">'+sign+money(t.amount,t.currency)+'</strong></div>'+
+  const day=t.date===lastDate?'':'<h3 class="transaction-day">'+esc(displayDate(t.date))+'</h3>';
+  lastDate=t.date;
+  const title=String(t.note||t.category||names[t.type]).replace(/\s*·\s*aviso BAC$/i,'');
+  return day+'<article class="entry transaction-row"><div class="row"><b>'+esc(title)+'</b><strong class="'+(t.type==='income'?'good':'')+'">'+sign+money(t.amount,t.currency)+'</strong></div>'+
    '<small>'+esc(displayDate(t.date))+' · '+esc(names[t.type])+' · '+source+sinpeStatus+(t.bankPurchase&&t.type==='expense'&&!t.cashEffect?' · Medio de pago sin confirmar':'')+'</small>'+paymentDetail(t)+
-   '<div class="actions">'+sinpeAction+'<button data-te="'+i+'">Editar</button><button data-td="'+i+'">Eliminar</button></div></article>';
+   '<div class="actions">'+sinpeAction+'<details class="txn-options"><summary>Opciones</summary><button data-te="'+i+'">Editar</button><button data-td="'+i+'">Eliminar</button></details></div></article>';
  }).join('')||'<p class="muted">No hay movimientos para este filtro.</p>';
 }
 function paymentDetail(t){
@@ -415,6 +438,15 @@ $('cashsummary').addEventListener('click',event=>{
   const e=state.emergency;
   commit({...state,emergency:{...e,cashIncludedIds:[...(e.cashIncludedIds||[]),movement.id]}});
  }
+});
+document.body.addEventListener('click',event=>{
+ const button=event.target.closest('[data-spend-search]');
+ if(!button)return;
+ $('month').value=today().slice(0,7);
+ showMovements('expense',true);
+ $('search').value=button.dataset.spendSearch;
+ $('search').closest('details').open=true;
+ renderTx();
 });
 document.body.addEventListener('click',event=>{
  const reviewed=event.target.closest('[data-statement-reviewed]');
@@ -613,6 +645,7 @@ if(window.LibertadAndroid){
  $('native-sync').hidden=false;
  $('native-updates').hidden=false;
  $('native-sync-status').hidden=false;
+ $('syncdetails').hidden=false;
  $('refresh').hidden=true;
  $('askai').hidden=true;
  $('install').hidden=true;
