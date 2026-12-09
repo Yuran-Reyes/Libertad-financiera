@@ -91,12 +91,15 @@ function parseCoopecajaStatement(text){
  const schedule=rows.findIndex(line=>/CUOTA EN TRANSITO.*FECHA DE.*FECHA DEL PROXIMO/.test(line));
  if(!cut||header<0||schedule<0||!rows.slice(header,header+3).some(line=>/LA CUOTA/.test(line)))return null;
  const terms=rows.slice(header+1,header+5).find(line=>/^\d[\d,]*\.\d{2}\s+\d[\d,]*\.\d{2}\s+\d+\.\d{2}\s*%/.test(line));
- const amount=Number(terms?.split(/\s+/)[1]?.replaceAll(',',''));
+ const columns=terms?.match(/^([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+(\d+\.\d{2})\s*%\s+([\d,]+\.\d{2})/);
+ const amount=Number(columns?.[2]?.replaceAll(',',''));
+ const nominalRate=Number(columns?.[3]);
+ const reportedBalance=Number(columns?.[4]?.replaceAll(',',''));
  const scheduleLine=rows.slice(schedule+1,schedule+5).find(line=>(line.match(/\d{2}\/\d{2}\/\d{4}/g)||[]).length===2);
  const due=statementNumericDate(scheduleLine?.match(/\d{2}\/\d{2}\/\d{4}/g)?.[1]);
  const currency=/MONEDA DEL[\s\S]{0,600}\bCOL\b/.test(normalized)?'CRC':null;
  if(!due||!currency||!Number.isFinite(amount)||amount<=0)return null;
- return {cut,due,amount,currency};
+ return {cut,due,amount,currency,nominalRate,reportedBalance};
 }
 
 function parseCredixStatement(text){
